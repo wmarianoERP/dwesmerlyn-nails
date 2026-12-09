@@ -592,19 +592,7 @@ const dom = {
   changeServiceField: document.getElementById('change-service-field'),
   changeNewService: document.getElementById('change-new-service'),
   changeNotes: document.getElementById('change-notes'),
-  changeFormError: document.getElementById('change-form-error'),
-
-  clientNotifWrap: document.getElementById('client-notif-wrap'),
-  btnClientNotif: document.getElementById('btn-client-notifications'),
-  clientNotifBadge: document.getElementById('client-notif-badge'),
-  clientNotifDropdown: document.getElementById('dropdown-client-alerts'),
-  btnCloseClientAlerts: document.getElementById('btn-close-client-alerts'),
-  linkAlertsBook: document.getElementById('link-alerts-book'),
-  clientAlertsList: document.getElementById('client-alerts-list'),
-  clientAlertsEmpty: document.getElementById('client-alerts-empty'),
-  clientBrowserNotifStatus: document.getElementById('client-browser-notif-status'),
-  btnClientEnableNotif: document.getElementById('btn-client-enable-browser-notif'),
-  btnAlertsOpenChange: document.getElementById('btn-alerts-open-change')
+  changeFormError: document.getElementById('change-form-error')
 };
 
 /* ==========================================================================
@@ -1152,7 +1140,6 @@ async function handleBookingSubmit(event) {
     });
 
     renderConfirmation(booking, result);
-    renderClientUpcomingAlerts();
     goToStep(4);
   } catch (err) {
     if (err && err.code === 'SLOT_TAKEN') {
@@ -1841,190 +1828,6 @@ function initBookingChangeModal() {
   } catch (_) {}
 }
 
-/* ==========================================================================
-   BOTÓN DE NOTIFICACIONES Y ALERTAS DE CITAS PRÓXIMAS (CLIENTA)
-   ========================================================================== */
-function formatClientCountdown(hoursLeft) {
-  const mins = Math.round(hoursLeft * 60);
-  if (mins <= 0) return 'Tu cita está en curso';
-  if (mins < 60) return `En ${mins} min`;
-  if (hoursLeft < 24) {
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m === 0 ? `En ${h} h` : `En ${h} h ${m} min`;
-  }
-  const days = Math.floor(hoursLeft / 24);
-  const remH = Math.floor(hoursLeft % 24);
-  return remH > 0 ? `En ${days} día${days === 1 ? '' : 's'} y ${remH} h` : `En ${days} día${days === 1 ? '' : 's'}`;
-}
-
-function getUpcomingClientBookings() {
-  return BookingStorage.readLocalAll()
-    .filter((b) => b.status !== 'cancelled')
-    .map((b) => ({ booking: b, hoursLeft: getHoursUntilBooking(b) }))
-    .filter((item) => item.hoursLeft !== null && item.hoursLeft >= -(item.booking.duration / 60))
-    .sort((a, b) => a.hoursLeft - b.hoursLeft);
-}
-
-function renderClientUpcomingAlerts() {
-  if (!dom.clientNotifBadge || !dom.clientAlertsList) return;
-  const upcoming = getUpcomingClientBookings();
-  const soonCount = upcoming.filter((u) => u.hoursLeft <= 24).length;
-
-  dom.clientNotifBadge.textContent = String(upcoming.length);
-  dom.clientNotifBadge.hidden = upcoming.length === 0;
-  if (dom.btnClientNotif) {
-    dom.btnClientNotif.classList.toggle('has-urgent', soonCount > 0);
-    dom.btnClientNotif.setAttribute(
-      'aria-label',
-      upcoming.length > 0 ? `Tienes ${upcoming.length} cita próxima registrada` : 'Ver alertas de mis citas próximas'
-    );
-  }
-
-  dom.clientAlertsList.innerHTML = '';
-  dom.clientAlertsEmpty.hidden = upcoming.length > 0;
-
-  upcoming.forEach(({ booking: b, hoursLeft }) => {
-    const isSoon = hoursLeft <= 24;
-    const isVerySoon = hoursLeft <= 2;
-    const tagLabel = hoursLeft <= 0
-      ? 'En curso ahora'
-      : (isVerySoon ? 'Muy pronto' : (isSoon ? 'Próxima en 24 h' : 'Programada'));
-
-    const card = document.createElement('article');
-    card.className = `notif-item${isVerySoon ? ' notif-item--urgent' : ''}`;
-    card.innerHTML = `
-      <div class="notif-item__top">
-        <span class="notif-tag ${isVerySoon ? 'notif-tag--urgent' : ''}">${tagLabel}</span>
-        <strong class="notif-countdown">${formatClientCountdown(hoursLeft)}</strong>
-      </div>
-      <div class="notif-item__title">${escapeHtml(b.serviceName)}</div>
-      <div class="notif-item__meta">
-        ${escapeHtml(formatLongSpanishDate(b.date))} · ${escapeHtml(b.timeLabel)} · Código <strong>${escapeHtml(b.code)}</strong>
-        ${b.requiresDeposit ? ' · Depósito 30%' : ''}
-      </div>
-      <div class="notif-item__actions">
-        <button type="button" class="btn btn-outline btn-sm" data-alert-change="${escapeHtml(b.code)}">Modificar o cancelar</button>
-        <a href="${buildWhatsAppUrl(`Hola ${APP_CONFIG.salonName}, confirmo mi asistencia a mi cita ${b.code} (${b.serviceName}) el ${formatLongSpanishDate(b.date)} a las ${b.timeLabel}.`)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Confirmar por WhatsApp</a>
-      </div>
-    `;
-
-    const changeBtn = card.querySelector('[data-alert-change]');
-    if (changeBtn) {
-      changeBtn.addEventListener('click', () => {
-        setClientNotifDropdown(false);
-        openChangeBookingModal(b.code);
-      });
-    }
-
-    dom.clientAlertsList.appendChild(card);
-
-    // Aviso nativo del navegador si falta <= 2 horas y la clienta dio permiso
-    if (hoursLeft > 0 && hoursLeft <= 2 && 'Notification' in window && Notification.permission === 'granted') {
-      const firedKey = `dw_client_notif_${b.code}`;
-      if (sessionStorage.getItem(firedKey) !== '1') {
-        try {
-          new Notification(`Tu cita en ${APP_CONFIG.salonName} es pronto`, {
-            body: `${b.serviceName} a las ${b.timeLabel}. Recuerda nuestra tolerancia de 15 minutos.`,
-            icon: '/icons/icon-192.png'
-          });
-          sessionStorage.setItem(firedKey, '1');
-        } catch (_) {}
-      }
-    }
-  });
-}
-
-function updateClientNotifUi() {
-  if (!dom.clientBrowserNotifStatus || !dom.btnClientEnableNotif) return;
-  if (!('Notification' in window)) {
-    dom.clientBrowserNotifStatus.textContent = 'Las alertas aparecerán aquí en la campana. Para alarmas en tu teléfono, guarda tu cita en el calendario (.ics).';
-    dom.btnClientEnableNotif.hidden = true;
-    return;
-  }
-  if (Notification.permission === 'granted') {
-    dom.clientBrowserNotifStatus.textContent = 'Alertas activadas en este navegador. También te recomendamos guardar tu cita en tu calendario (.ics).';
-    dom.btnClientEnableNotif.textContent = 'Alertas activas';
-    dom.btnClientEnableNotif.disabled = true;
-  } else if (Notification.permission === 'denied') {
-    dom.clientBrowserNotifStatus.textContent = 'Notificaciones bloqueadas en el navegador. Puedes ver tus citas aquí o usar el archivo de calendario (.ics).';
-    dom.btnClientEnableNotif.hidden = true;
-  } else {
-    dom.clientBrowserNotifStatus.textContent = 'Activa alertas para avisarte cuando tu cita esté próxima a cumplirse.';
-    dom.btnClientEnableNotif.textContent = 'Activar alertas';
-    dom.btnClientEnableNotif.disabled = false;
-    dom.btnClientEnableNotif.hidden = false;
-  }
-}
-
-function setClientNotifDropdown(open) {
-  if (!dom.clientNotifDropdown || !dom.btnClientNotif) return;
-  dom.clientNotifDropdown.hidden = !open;
-  dom.btnClientNotif.setAttribute('aria-expanded', String(open));
-  if (open) {
-    renderClientUpcomingAlerts();
-  }
-}
-
-function initClientNotifications() {
-  if (!dom.btnClientNotif || !dom.clientNotifDropdown) return;
-  updateClientNotifUi();
-  renderClientUpcomingAlerts();
-
-  dom.btnClientNotif.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const willOpen = dom.clientNotifDropdown.hidden;
-    setClientNotifDropdown(willOpen);
-  });
-
-  if (dom.btnCloseClientAlerts) {
-    dom.btnCloseClientAlerts.addEventListener('click', () => setClientNotifDropdown(false));
-  }
-
-  if (dom.linkAlertsBook) {
-    dom.linkAlertsBook.addEventListener('click', () => setClientNotifDropdown(false));
-  }
-
-  if (dom.btnAlertsOpenChange) {
-    dom.btnAlertsOpenChange.addEventListener('click', () => {
-      setClientNotifDropdown(false);
-      openChangeBookingModal('');
-    });
-  }
-
-  // Cerrar desplegable al hacer clic fuera o presionar Escape
-  document.addEventListener('click', (e) => {
-    if (!dom.clientNotifDropdown.hidden && dom.clientNotifWrap && !dom.clientNotifWrap.contains(e.target)) {
-      setClientNotifDropdown(false);
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !dom.clientNotifDropdown.hidden) {
-      setClientNotifDropdown(false);
-      dom.btnClientNotif.focus();
-    }
-  });
-
-  if (dom.btnClientEnableNotif) {
-    dom.btnClientEnableNotif.addEventListener('click', async () => {
-      if (!('Notification' in window)) return;
-      try {
-        const res = await Notification.requestPermission();
-        updateClientNotifUi();
-        if (res === 'granted') {
-          new Notification(`Recordatorios activos — ${APP_CONFIG.salonName}`, {
-            body: 'Te avisaremos cuando tu próxima cita esté cerca.',
-            icon: '/icons/icon-192.png'
-          });
-        }
-      } catch (_) {}
-    });
-  }
-
-  // Re-evaluar alertas cada minuto mientras la app está abierta
-  setInterval(renderClientUpcomingAlerts, 60000);
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   if (dom.currentYear) {
     dom.currentYear.textContent = String(new Date().getFullYear());
@@ -2042,7 +1845,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileMenu();
   initGalleryLightbox();
   initBookingChangeModal();
-  initClientNotifications();
   initScrollReveal();
   initStickyMobileBar();
   initConnectivityListeners();
