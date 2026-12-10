@@ -34,7 +34,7 @@ const APP_CONFIG = {
   // Analítica (dejar vacío hasta activar en producción)
   analytics: {
     ga4MeasurementId: '',  // Ej: 'G-XXXXXXXXXX'
-    plausibleDomain: ''    // Ej: 'wesmerlynnails.com'
+    plausibleDomain: ''    // Ej: 'dwesmerlybnails.netlify.app'
   }
 };
 

@@ -18,6 +18,7 @@ create table if not exists public.appointments (
   client_email text not null,
   notes text,
   requires_deposit boolean not null default false,
+  deposit_paid boolean not null default false,
   is_sunday_special boolean not null default false,
   status text not null default 'confirmed' check (status in ('confirmed', 'cancelled', 'completed')),
   created_at timestamptz not null default now()

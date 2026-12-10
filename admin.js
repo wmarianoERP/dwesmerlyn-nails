@@ -275,6 +275,7 @@ const AdminStorage = {
     if (provider === 'supabase' && supabaseUrl && supabaseAnonKey && state.supabaseAccessToken) {
       const body = {};
       if (changes.status) body.status = changes.status;
+      if (typeof changes.depositPaid === 'boolean') body.deposit_paid = changes.depositPaid;
       const endpoint = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${encodeURIComponent(supabaseTable)}?booking_code=eq.${encodeURIComponent(code)}`;
       const res = await fetch(endpoint, {
         method: 'PATCH',
@@ -318,8 +319,9 @@ const AdminStorage = {
   async createManualBooking(booking) {
     const { provider, supabaseUrl, supabaseAnonKey, supabaseTable, sheetsWebAppUrl } = ADMIN_CONFIG.backend;
 
-    // Verificar solapamiento en el mismo día
-    const sameDayActive = state.monthBookings.filter(
+    // Verificar solapamiento en el mismo día (incluyendo meses distintos en modo local)
+    const pool = provider === 'local' ? this.readLocalAll() : state.monthBookings;
+    const sameDayActive = pool.filter(
       (b) => b.date === booking.date && b.status !== 'cancelled'
     );
     const endMin = booking.startMin + booking.duration;
@@ -350,9 +352,10 @@ const AdminStorage = {
           time_label: booking.timeLabel,
           client_name: booking.name,
           client_phone: booking.phone,
-          client_email: booking.email || 'manual@wesmerlynnails.com',
+          client_email: booking.email || 'manual@dwesmerlybnails.netlify.app',
           notes: booking.notes || null,
           requires_deposit: booking.requiresDeposit,
+          deposit_paid: Boolean(booking.depositPaid),
           is_sunday_special: booking.isSunday,
           status: 'confirmed'
         })
@@ -677,7 +680,7 @@ function createAppointmentCard(b, showDate) {
   const timeRange = `${formatTime12h(b.startMin)} – ${formatTime12h(b.startMin + b.duration)}`;
   const waPhone = normalizePhoneForWa(b.phone);
   const reminderMsg =
-    `¡Hola ${b.name}! 💅 Te recordamos tu cita en ${ADMIN_CONFIG.salonName} para el día ${formatLongDate(b.date)} a las ${formatTime12h(b.startMin)} (${b.serviceName}).` +
+    `Hola ${b.name}, te recordamos tu cita en ${ADMIN_CONFIG.salonName} para el día ${formatLongDate(b.date)} a las ${formatTime12h(b.startMin)} (${b.serviceName}).` +
     (b.requiresDeposit && !b.depositPaid ? ' Recuerda confirmar tu depósito del 30% para garantizar tu horario.' : '') +
     ' Recuerda nuestra tolerancia de 15 minutos. ¡Te esperamos!';
   const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(reminderMsg)}`;
@@ -698,7 +701,7 @@ function createAppointmentCard(b, showDate) {
         <strong>${escapeHtml(b.name)}</strong> • ${escapeHtml(b.phone)}
         ${b.code ? ` • <span class="muted-text">${escapeHtml(b.code)}</span>` : ''}
       </div>
-      ${b.notes ? `<p class="appt-notes">📝 ${escapeHtml(b.notes)}</p>` : ''}
+      ${b.notes ? `<p class="appt-notes">Nota: ${escapeHtml(b.notes)}</p>` : ''}
       <div class="appt-badges">
         ${b.requiresDeposit ? `<span class="badge-deposit">${b.depositPaid ? '✓ Depósito 30% recibido' : 'Pendiente depósito 30%'}</span>` : ''}
         ${b.isSunday ? '<span class="summary-badge">Domingo especial</span>' : ''}

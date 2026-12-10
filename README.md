@@ -33,7 +33,7 @@ Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con d
     ├── apple-touch-icon.png # Ícono iOS 180x180
     ├── favicon-32.png       # Favicon PNG 32x32
     ├── icon.svg             # Ícono vectorial SVG
-    └── og-image.png         # Imagen social 1200x630 (WhatsApp, Facebook, X/Twitter)
+    └── og-image.jpg         # Imagen social 1200x630 (WhatsApp, Facebook, X/Twitter)
 ```
 
 ---
