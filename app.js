@@ -24,11 +24,11 @@ const APP_CONFIG = {
   // 'supabase' -> Conecta con Supabase REST API (ver supabase-schema.sql)
   // 'sheets'   -> Conecta con Google Sheets + Calendar (ver google-apps-script.gs)
   backend: {
-    provider: 'local',
+    provider: 'sheets',
     supabaseUrl: '',       // Ej: 'https://tuproyecto.supabase.co'
     supabaseAnonKey: '',   // Tu clave pública anon de Supabase
     supabaseTable: 'appointments',
-    sheetsWebAppUrl: ''    // URL del Web App publicado desde Google Apps Script
+    sheetsWebAppUrl: 'https://script.google.com/macros/s/AKfycbwWVKHtCgmT5OH1mpDo5I2ayuOaZt9blxWed2_jB-MmM7VuoR4Tv9RgL2NPNzUz4Z5Iug/exec'
   },
 
   // Analítica (dejar vacío hasta activar en producción)

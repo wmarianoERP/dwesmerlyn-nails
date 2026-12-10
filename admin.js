@@ -19,11 +19,11 @@ const ADMIN_CONFIG = {
 
   // Debe coincidir con APP_CONFIG.backend en app.js
   backend: {
-    provider: 'local',     // 'local' | 'sheets' | 'supabase'
+    provider: 'sheets',    // 'local' | 'sheets' | 'supabase'
     supabaseUrl: '',       // Ej: 'https://tuproyecto.supabase.co'
     supabaseAnonKey: '',   // Tu clave pública anon de Supabase
     supabaseTable: 'appointments',
-    sheetsWebAppUrl: ''    // URL /exec de Google Apps Script
+    sheetsWebAppUrl: 'https://script.google.com/macros/s/AKfycbwWVKHtCgmT5OH1mpDo5I2ayuOaZt9blxWed2_jB-MmM7VuoR4Tv9RgL2NPNzUz4Z5Iug/exec'
   }
 };
 

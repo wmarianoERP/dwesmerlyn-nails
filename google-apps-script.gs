@@ -26,7 +26,7 @@ function getOrCreateSheet() {
     sheet.appendRow([
       'Código', 'Fecha', 'InicioMin', 'DuraciónMin', 'Hora',
       'Servicio', 'Cliente', 'Teléfono', 'Correo', 'Notas',
-      'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado'
+      'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado', 'EventoCalendarId'
     ]);
   }
   return sheet;
@@ -116,6 +116,14 @@ function doPost(e) {
         if (String(rows[i][0]) === String(data.code)) {
           if (data.status) {
             sheet.getRange(i + 1, 13).setValue(String(data.status));
+            // Si se cancela desde admin.html, eliminar también el evento en Google Calendar
+            if (String(data.status) === 'cancelled' && rows[i][15]) {
+              try {
+                const cal = CalendarApp.getCalendarById(CALENDAR_ID);
+                const ev = cal && cal.getEventById(String(rows[i][15]));
+                if (ev) ev.deleteEvent();
+              } catch (_) {}
+            }
           }
           if (typeof data.depositPaid === 'boolean') {
             sheet.getRange(i + 1, 15).setValue(data.depositPaid ? 'Sí' : 'No');
@@ -143,6 +151,30 @@ function doPost(e) {
       }
     }
 
+    // Crear evento automático en Google Calendar con recordatorios 24h y 1h antes
+    let calendarEventId = '';
+    try {
+      const cal = CalendarApp.getCalendarById(CALENDAR_ID);
+      if (cal) {
+        const [y, m, d] = data.date.split('-').map(Number);
+        const startDate = new Date(y, m - 1, d, Math.floor(reqStart / 60), reqStart % 60);
+        const endDate = new Date(startDate.getTime() + Number(data.duration) * 60000);
+        const ev = cal.createEvent(
+          `${data.serviceName} — ${data.name}`,
+          startDate,
+          endDate,
+          {
+            description:
+              `Código: ${data.code}\nClienta: ${data.name}\nTeléfono: ${data.phone}\nCorreo: ${data.email || 'No indicado'}\n` +
+              `Depósito 30%: ${data.requiresDeposit ? 'Sí' : 'No'}\nNotas: ${data.notes || 'Ninguna'}`
+          }
+        );
+        ev.addPopupReminder(1440); // 24 horas antes
+        ev.addPopupReminder(60);   // 1 hora antes
+        calendarEventId = ev.getId();
+      }
+    } catch (_) {}
+
     sheet.appendRow([
       data.code,
       data.date,
@@ -158,29 +190,9 @@ function doPost(e) {
       data.isSunday ? 'Sí' : 'No',
       data.status || 'confirmed',
       new Date().toISOString(),
-      data.depositPaid ? 'Sí' : 'No'
+      data.depositPaid ? 'Sí' : 'No',
+      calendarEventId
     ]);
-
-    // Crear evento automático en Google Calendar con recordatorio 24h
-    try {
-      const cal = CalendarApp.getCalendarById(CALENDAR_ID);
-      if (cal) {
-        const [y, m, d] = data.date.split('-').map(Number);
-        const startDate = new Date(y, m - 1, d, Math.floor(reqStart / 60), reqStart % 60);
-        const endDate = new Date(startDate.getTime() + Number(data.duration) * 60000);
-        const ev = cal.createEvent(
-          `💅 ${data.serviceName} - ${data.name}`,
-          startDate,
-          endDate,
-          {
-            description:
-              `Código: ${data.code}\nCliente: ${data.name}\nTeléfono: ${data.phone}\nCorreo: ${data.email || 'No indicado'}\n` +
-              `Depósito 30%: ${data.requiresDeposit ? 'Sí' : 'No'}\nNotas: ${data.notes || 'Ninguna'}`
-          }
-        );
-        ev.addPopupReminder(1440); // 24 horas antes
-      }
-    } catch (_) {}
 
     return jsonOut({ ok: true, code: data.code });
   } finally {
