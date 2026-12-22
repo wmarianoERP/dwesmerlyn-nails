@@ -270,6 +270,8 @@ test('config.js expone dominio, WhatsApp y catálogo de 14 servicios válidos', 
   assert.equal(ctx.DW_CONFIG.siteHost, 'dwesmerlynnails.netlify.app');
   assert.equal(ctx.DW_CONFIG.whatsappNumber, '18495029986');
   assert.equal(ctx.DW_SERVICES.length, 14);
+  assert.equal(ctx.DW_SERVICES.filter((s) => s.featured).length, 3);
+  assert.ok(Array.isArray(ctx.DW_TESTIMONIALS) && ctx.DW_TESTIMONIALS.length >= 3);
 
   const ids = new Set();
   for (const s of ctx.DW_SERVICES) {
@@ -735,6 +737,8 @@ test('Integridad del proyecto: HTML/DOM, assets, SW, JSON y cero residuos', () =
   assert.ok(indexHtml.includes('id="btn-open-change-footer"'), 'Footer debe incluir botón para modificar/cancelar cita');
   assert.ok(indexHtml.includes('/config.js?v='), 'index.html debe cargar config.js versionado');
   assert.ok(adminHtml.includes('/config.js?v='), 'admin.html debe cargar config.js versionado');
+  assert.ok(indexHtml.includes('id="testimonials-grid"'), 'index.html debe incluir sección de testimonios editoriales');
+  assert.ok(indexHtml.includes('class="ticket-card"'), 'index.html debe incluir Tarjeta de Cita Digital en Paso 4');
 
   // Cero residuos del dominio con typo o teléfono temporal
   const files = [

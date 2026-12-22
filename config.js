@@ -56,6 +56,8 @@
       duration: 150,
       category: 'acrilicas',
       categoryLabel: 'Uñas acrílicas y gel',
+      featured: true,
+      priceLabel: '',
       description: 'Extensión y esculpido acrílico a medida con forma definida y sellado de alta duración.',
       image: '/images/svc-acrilicas.jpg'
     },
@@ -83,6 +85,8 @@
       duration: 120,
       category: 'acrilicas',
       categoryLabel: 'Uñas acrílicas y gel',
+      featured: true,
+      priceLabel: '',
       description: 'Técnica híbrida resistente y liviana que combina flexibilidad con acabado impecable.',
       image: '/images/svc-acrilicas.jpg'
     },
@@ -119,6 +123,8 @@
       duration: 75,
       category: 'manicure',
       categoryLabel: 'Manicure y pedicure',
+      featured: true,
+      priceLabel: '',
       description: 'Ritual renovador de bienestar con exfoliación botánica, hidratación intensiva y descanso.',
       image: '/images/gallery-spa-ritual.jpg'
     },
@@ -178,6 +184,28 @@
     }
   ];
 
+  /* ==========================================================================
+     RESEÑAS EDITORIALES DE CLIENTAS (editables con testimonios reales)
+     ========================================================================== */
+  const DW_TESTIMONIALS = [
+    {
+      quote: 'El acabado es impecable y la puntualidad se nota desde que agendas. Mis uñas en polygel duran intactas semanas.',
+      author: 'Camila M.',
+      service: 'Polygel'
+    },
+    {
+      quote: 'Un ambiente tranquilo, limpio y súper dedicado. Me encantó poder elegir fecha y hora sin esperar respuesta.',
+      author: 'Valeria R.',
+      service: 'Uñas acrílicas completas'
+    },
+    {
+      quote: 'El pedicure spa es un verdadero momento de descanso. Cuidan cada detalle de la cutícula y el esmaltado.',
+      author: 'Paola D.',
+      service: 'Pedicure spa'
+    }
+  ];
+
   global.DW_CONFIG = DW_CONFIG;
   global.DW_SERVICES = DW_SERVICES;
+  global.DW_TESTIMONIALS = DW_TESTIMONIALS;
 })(window);

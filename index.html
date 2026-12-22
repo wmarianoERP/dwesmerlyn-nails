@@ -62,7 +62,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=2.4.0">
 
   <!-- Local SEO Schema.org: BeautySalon -->
   <script type="application/ld+json">
@@ -134,12 +134,26 @@
     <button type="button" id="btn-reload-sw" class="btn-inline">Actualizar ahora</button>
   </div>
 
+  <!-- Cinta superior editorial -->
+  <div class="announcement-bar" role="note" aria-label="Horario y reservas del estudio">
+    <div class="container announcement-bar__inner">
+      <span>Santo Domingo, RD</span>
+      <span class="announcement-sep" aria-hidden="true">◆</span>
+      <span>Lun–Sáb · 9:00 AM – 7:00 PM</span>
+      <span class="announcement-sep announcement-hide-sm" aria-hidden="true">◆</span>
+      <span class="announcement-hide-sm">Agenda online sin crear cuenta</span>
+    </div>
+  </div>
+
   <!-- A. HEADER / NAVEGACIÓN -->
   <header class="site-header" id="site-header">
     <div class="container header-inner">
-      <a href="#inicio" class="brand" aria-label="D` Wesmerlyn Nails - Inicio">
-        <span class="brand-name">D` Wesmerlyn Nails</span>
-        <span class="brand-sub">Santo Domingo</span>
+      <a href="#inicio" class="brand brand--with-monogram" aria-label="D` Wesmerlyn Nails - Inicio">
+        <span class="brand-monogram brand-monogram--editorial" aria-hidden="true">DW</span>
+        <span class="brand-text">
+          <span class="brand-name">D` Wesmerlyn Nails</span>
+          <span class="brand-sub">Santo Domingo</span>
+        </span>
       </a>
 
       <nav class="primary-nav" aria-label="Navegación principal">
@@ -244,15 +258,21 @@
         </div>
 
         <figure class="hero-media">
-          <div class="hero-frame">
-            <img
-              src="/images/hero-editorial.jpg"
-              alt="Manos con manicure de uñas acrílicas tono nude lechoso sobre mármol travertino y lino marfil"
-              width="900"
-              height="1200"
-              decoding="async"
-              fetchpriority="high"
-            >
+          <div class="hero-frame-wrap">
+            <div class="hero-frame">
+              <img
+                src="/images/hero-editorial.jpg"
+                alt="Manos con manicure de uñas acrílicas tono nude lechoso sobre mármol travertino y lino marfil"
+                width="900"
+                height="1200"
+                decoding="async"
+                fetchpriority="high"
+              >
+            </div>
+            <div class="hero-floating-badge" aria-hidden="true">
+              <span class="hero-floating-badge__kicker">Atelier de Uñas</span>
+              <span class="hero-floating-badge__text">Atención personalizada por cita</span>
+            </div>
           </div>
           <figcaption class="hero-caption">
             <span>D` Wesmerlyn Nails</span>
@@ -261,6 +281,18 @@
         </figure>
       </div>
     </section>
+
+    <!-- Cinta tipográfica de especialidades -->
+    <div class="specialty-ribbon" aria-hidden="true">
+      <div class="container specialty-ribbon__inner">
+        <span>Uñas Acrílicas</span><span class="ribbon-diamond">◆</span>
+        <span>Uñas en Gel</span><span class="ribbon-diamond">◆</span>
+        <span>Polygel</span><span class="ribbon-diamond">◆</span>
+        <span>Nail Art</span><span class="ribbon-diamond">◆</span>
+        <span>Manicure Profesional</span><span class="ribbon-diamond">◆</span>
+        <span>Pedicure Spa</span>
+      </div>
+    </div>
 
     <!-- PWA Install Strip (discreto, visible solo si es instalable o iOS) -->
     <aside id="install-banner" class="install-strip" aria-label="Instalar aplicación móvil" hidden>
@@ -296,6 +328,7 @@
 
         <div class="catalog-tabs" role="tablist" aria-label="Filtrar carta de servicios por categoría">
           <button type="button" class="editorial-tab is-active" role="tab" aria-selected="true" data-catalog-category="todos">Todos los servicios</button>
+          <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-catalog-category="destacados">Firma del estudio</button>
           <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-catalog-category="acrilicas">Uñas acrílicas y gel</button>
           <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-catalog-category="manicure">Manicure y pedicure</button>
           <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-catalog-category="arte">Nail Art y diseños especiales</button>
@@ -385,59 +418,72 @@
       </div>
     </section>
 
-    <!-- E. EXPERIENCIA Y CONFIANZA / SOBRE NOSOTROS -->
-    <section id="nosotros" class="section section--ivory" aria-labelledby="about-heading">
-      <div class="container about-grid reveal">
-        <div class="about-editorial">
-          <p class="eyebrow">Sobre nosotros</p>
-          <h2 id="about-heading" class="section-title">Un estándar sereno de belleza y precisión</h2>
-          <p class="about-quote">
-            “¡Bienvenida a D` Wesmerlyn Nails! Gracias por elegirnos. Reserva tu cita fácilmente y disfruta de un servicio profesional diseñado para resaltar tu estilo y belleza. Te esperamos para brindarte una experiencia única.”
-          </p>
-          <div class="about-image-frame">
-            <img src="/images/gallery-linen-hands.jpg" alt="Mano cuidada sobre lino marfil con luz natural" width="960" height="600" loading="lazy">
+    <!-- E. EXPERIENCIA Y CONFIANZA / SOBRE NOSOTROS (FRANJA EDITORIAL ESPRESSO) -->
+    <section id="nosotros" class="section section--espresso" aria-labelledby="about-heading">
+      <div class="container">
+        <div class="about-grid reveal">
+          <div class="about-editorial">
+            <p class="eyebrow">Sobre nosotros</p>
+            <h2 id="about-heading" class="section-title">Un estándar sereno de belleza y precisión</h2>
+            <p class="about-quote">
+              “¡Bienvenida a D` Wesmerlyn Nails! Gracias por elegirnos. Reserva tu cita fácilmente y disfruta de un servicio profesional diseñado para resaltar tu estilo y belleza. Te esperamos para brindarte una experiencia única.”
+            </p>
+            <div class="about-image-frame">
+              <img src="/images/gallery-linen-hands.jpg" alt="Mano cuidada sobre lino marfil con luz natural" width="960" height="600" loading="lazy">
+            </div>
+          </div>
+
+          <div class="values-column">
+            <p class="values-kicker">Nuestros pilares</p>
+            <ol class="values-list">
+              <li class="value-item">
+                <span class="value-num">01</span>
+                <div>
+                  <h3>Atención personalizada</h3>
+                  <p>Escuchamos tus preferencias de forma, largo y acabado para adaptar cada servicio a tu estilo y rutina.</p>
+                </div>
+              </li>
+              <li class="value-item">
+                <span class="value-num">02</span>
+                <div>
+                  <h3>Cuidado de cada detalle</h3>
+                  <p>Desde la preparación de la uña natural hasta el sellado final, priorizamos la pulcritud y la comodidad.</p>
+                </div>
+              </li>
+              <li class="value-item">
+                <span class="value-num">03</span>
+                <div>
+                  <h3>Creatividad en los diseños</h3>
+                  <p>Desde tonos neutros atemporales hasta nail art y cristales elaborados con equilibrio estético.</p>
+                </div>
+              </li>
+              <li class="value-item">
+                <span class="value-num">04</span>
+                <div>
+                  <h3>Experiencia profesional</h3>
+                  <p>Agenda organizada, tiempos reales por servicio y comunicación clara antes y durante tu visita.</p>
+                </div>
+              </li>
+              <li class="value-item">
+                <span class="value-num">05</span>
+                <div>
+                  <h3>Compromiso con tu satisfacción</h3>
+                  <p>Cada cita está pensada para que salgas segura, relajada y feliz con el resultado en tus manos y pies.</p>
+                </div>
+              </li>
+            </ol>
           </div>
         </div>
 
-        <div class="values-column">
-          <p class="values-kicker">Nuestros pilares</p>
-          <ol class="values-list">
-            <li class="value-item">
-              <span class="value-num">01</span>
-              <div>
-                <h3>Atención personalizada</h3>
-                <p>Escuchamos tus preferencias de forma, largo y acabado para adaptar cada servicio a tu estilo y rutina.</p>
-              </div>
-            </li>
-            <li class="value-item">
-              <span class="value-num">02</span>
-              <div>
-                <h3>Cuidado de cada detalle</h3>
-                <p>Desde la preparación de la uña natural hasta el sellado final, priorizamos la pulcritud y la comodidad.</p>
-              </div>
-            </li>
-            <li class="value-item">
-              <span class="value-num">03</span>
-              <div>
-                <h3>Creatividad en los diseños</h3>
-                <p>Desde tonos neutros atemporales hasta nail art y cristales elaborados con equilibrio estético.</p>
-              </div>
-            </li>
-            <li class="value-item">
-              <span class="value-num">04</span>
-              <div>
-                <h3>Experiencia profesional</h3>
-                <p>Agenda organizada, tiempos reales por servicio y comunicación clara antes y durante tu visita.</p>
-              </div>
-            </li>
-            <li class="value-item">
-              <span class="value-num">05</span>
-              <div>
-                <h3>Compromiso con tu satisfacción</h3>
-                <p>Cada cita está pensada para que salgas segura, relajada y feliz con el resultado en tus manos y pies.</p>
-              </div>
-            </li>
-          </ol>
+        <!-- Experiencias de clientas (editables en config.js) -->
+        <div class="testimonials-block reveal" aria-labelledby="testimonials-heading">
+          <div class="testimonials-head">
+            <p class="eyebrow">Experiencia de nuestras clientas</p>
+            <h3 id="testimonials-heading" class="testimonials-title">Detalles que se notan en cada visita</h3>
+          </div>
+          <div id="testimonials-grid" class="testimonials-grid">
+            <!-- Renderizado dinámicamente desde DW_TESTIMONIALS en app.js -->
+          </div>
         </div>
       </div>
     </section>
@@ -453,6 +499,9 @@
 
         <!-- Stepper arquitectónico -->
         <nav aria-label="Progreso de la reserva" class="stepper">
+          <div class="stepper-progress" aria-hidden="true">
+            <span id="stepper-progress-fill" class="stepper-progress__fill" style="width: 25%"></span>
+          </div>
           <ol class="stepper-list">
             <li class="stepper-item is-active" data-step-indicator="1" aria-current="step">
               <span class="stepper-num">01</span>
@@ -716,38 +765,44 @@
                 <h3 class="confirmation-title">Tu espacio está reservado</h3>
                 <p id="confirmation-message" class="confirmation-message"></p>
 
-                <div class="confirmation-details" aria-label="Resumen final de tu cita">
-                  <div class="detail-row">
-                    <span>Código de reserva</span>
-                    <strong id="conf-code">—</strong>
+                <div class="ticket-card" aria-label="Resumen final de tu cita">
+                  <div class="ticket-card__head">
+                    <span class="ticket-card__brand">D` Wesmerlyn Nails</span>
+                    <span class="ticket-card__tag">Pase de cita</span>
                   </div>
-                  <div class="detail-row">
-                    <span>Servicio</span>
-                    <strong id="conf-service">—</strong>
-                  </div>
-                  <div class="detail-row">
-                    <span>Duración estimada</span>
-                    <strong id="conf-duration">—</strong>
-                  </div>
-                  <div class="detail-row">
-                    <span>Fecha</span>
-                    <strong id="conf-date">—</strong>
-                  </div>
-                  <div class="detail-row">
-                    <span>Hora</span>
-                    <strong id="conf-time">—</strong>
-                  </div>
-                  <div class="detail-row">
-                    <span>Clienta</span>
-                    <strong id="conf-client">—</strong>
-                  </div>
-                  <div class="detail-row" id="conf-deposit-row" hidden>
-                    <span>Depósito requerido</span>
-                    <strong class="text-accent">30% (servicio mayor a 1 hora)</strong>
-                  </div>
-                  <div class="detail-row" id="conf-sunday-row" hidden>
-                    <span>Modalidad</span>
-                    <strong class="text-accent">Cita especial de domingo (confirmar por WhatsApp)</strong>
+                  <div class="confirmation-details">
+                    <div class="detail-row detail-row--code">
+                      <span>Código de reserva</span>
+                      <strong id="conf-code" class="ticket-code">—</strong>
+                    </div>
+                    <div class="detail-row">
+                      <span>Servicio</span>
+                      <strong id="conf-service">—</strong>
+                    </div>
+                    <div class="detail-row">
+                      <span>Duración estimada</span>
+                      <strong id="conf-duration">—</strong>
+                    </div>
+                    <div class="detail-row">
+                      <span>Fecha</span>
+                      <strong id="conf-date">—</strong>
+                    </div>
+                    <div class="detail-row">
+                      <span>Hora</span>
+                      <strong id="conf-time">—</strong>
+                    </div>
+                    <div class="detail-row">
+                      <span>Clienta</span>
+                      <strong id="conf-client">—</strong>
+                    </div>
+                    <div class="detail-row" id="conf-deposit-row" hidden>
+                      <span>Depósito requerido</span>
+                      <strong class="text-accent">30% (servicio mayor a 1 hora)</strong>
+                    </div>
+                    <div class="detail-row" id="conf-sunday-row" hidden>
+                      <span>Modalidad</span>
+                      <strong class="text-accent">Cita especial de domingo (confirmar por WhatsApp)</strong>
+                    </div>
                   </div>
                 </div>
 
@@ -790,11 +845,17 @@
             </div>
           </div>
 
-          <!-- Live Booking Summary Aside (estilo Fresha / Square Appointments) -->
+          <!-- Live Booking Summary Aside (estilo Pase de Cita Editorial) -->
           <aside class="booking-aside" aria-label="Resumen en vivo de tu reserva">
             <div class="aside-card">
-              <p class="eyebrow">Resumen de tu cita</p>
-              <h3 class="aside-title">D` Wesmerlyn Nails</h3>
+              <div class="aside-card__header">
+                <span class="brand-monogram brand-monogram--sm" aria-hidden="true">DW</span>
+                <div>
+                  <p class="eyebrow aside-card__eyebrow">Pase de cita</p>
+                  <h3 class="aside-title">D` Wesmerlyn Nails</h3>
+                </div>
+              </div>
+              <div class="aside-card__body">
               <p class="aside-location">Santo Domingo, República Dominicana</p>
 
               <dl class="aside-summary-list">
@@ -830,6 +891,7 @@
                   <li>Depósito del 30% en servicios &gt; 1 hora</li>
                   <li>Tolerancia de 15 min · Cambios 12 h antes</li>
                 </ul>
+              </div>
               </div>
             </div>
           </aside>
@@ -1139,7 +1201,7 @@
     </div>
   </div>
 
-  <script src="/config.js?v=2.3.5" defer></script>
-  <script src="/app.js?v=2.3.5" defer></script>
+  <script src="/config.js?v=2.4.0" defer></script>
+  <script src="/app.js?v=2.4.0" defer></script>
 </body>
 </html>

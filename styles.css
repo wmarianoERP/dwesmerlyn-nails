@@ -349,6 +349,81 @@ a {
   background: rgba(250, 247, 243, 0.12);
 }
 
+.site-header.is-scrolled {
+  box-shadow: 0 10px 30px rgba(46, 36, 34, 0.08);
+}
+
+[data-theme="dark"] .site-header.is-scrolled {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* Cinta superior editorial */
+.announcement-bar {
+  background: var(--espresso-deep);
+  color: rgba(250, 247, 243, 0.9);
+  border-bottom: 1px solid rgba(198, 164, 119, 0.25);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+[data-theme="dark"] .announcement-bar {
+  background: #100C0B;
+}
+
+.announcement-bar__inner {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  text-align: center;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
+.announcement-sep {
+  color: var(--champagne);
+  font-size: 0.55rem;
+}
+
+.announcement-hide-sm {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .announcement-hide-sm {
+    display: inline;
+  }
+}
+
+.brand--with-monogram {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.brand--with-monogram .brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-monogram--editorial {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 0 0 3px var(--espresso), inset 0 0 0 4px rgba(198, 164, 119, 0.45);
+}
+
+.brand-monogram--sm {
+  width: 34px;
+  height: 34px;
+  font-size: 0.82rem;
+}
+
 /* ==========================================================================
    A. HEADER / NAVEGACIÓN
    ========================================================================== */
@@ -681,12 +756,23 @@ a {
 }
 
 /* ==========================================================================
-   B. HERO SECTION (EDITORIAL MAGAZINE COMPOSITION)
+   B. HERO SECTION (EDITORIAL MAGAZINE COMPOSITION — ATELIER EDITION)
    ========================================================================== */
 .hero-section {
-  padding-top: clamp(2rem, 5vw, 4rem);
-  padding-bottom: clamp(3rem, 6vw, 5.25rem);
+  padding-top: clamp(2.25rem, 5.5vw, 4.5rem);
+  padding-bottom: clamp(3rem, 6.5vw, 5.5rem);
   border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(640px circle at 15% 18%, rgba(232, 213, 201, 0.32), transparent 62%),
+    radial-gradient(520px circle at 88% 72%, rgba(198, 164, 119, 0.14), transparent 58%),
+    var(--bg);
+}
+
+[data-theme="dark"] .hero-section {
+  background:
+    radial-gradient(640px circle at 15% 18%, rgba(198, 164, 119, 0.08), transparent 62%),
+    radial-gradient(520px circle at 88% 72%, rgba(216, 169, 173, 0.06), transparent 58%),
+    var(--bg);
 }
 
 .hero-grid {
@@ -760,30 +846,119 @@ a {
   position: relative;
 }
 
+.hero-frame-wrap {
+  position: relative;
+  padding: 0 12px 12px 0;
+}
+
+.hero-frame-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 14px 0 0 14px;
+  border: 1px solid var(--champagne);
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .hero-frame {
   position: relative;
+  z-index: 1;
   overflow: hidden;
   background: var(--nude);
   aspect-ratio: 3 / 4;
+  box-shadow: 0 22px 54px rgba(46, 36, 34, 0.12);
+}
+
+[data-theme="dark"] .hero-frame {
+  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.45);
 }
 
 .hero-frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.9s var(--ease);
+}
+
+.hero-frame:hover img {
+  transform: scale(1.025);
+}
+
+.hero-floating-badge {
+  position: absolute;
+  left: 1rem;
+  bottom: 1.5rem;
+  z-index: 2;
+  padding: 0.7rem 0.95rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(198, 164, 119, 0.45);
+  box-shadow: 0 12px 28px rgba(46, 36, 34, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.hero-floating-badge__kicker {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.hero-floating-badge__text {
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  color: var(--text);
 }
 
 .hero-caption {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding-top: 0.75rem;
+  padding-top: 0.95rem;
   font-size: 0.72rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
   padding-bottom: 0.75rem;
+}
+
+/* Cinta tipográfica de especialidades */
+.specialty-ribbon {
+  background: var(--bg-tinted);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.specialty-ribbon::-webkit-scrollbar {
+  display: none;
+}
+
+.specialty-ribbon__inner {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.15rem;
+  white-space: nowrap;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.ribbon-diamond {
+  font-style: normal;
+  font-size: 0.56rem;
+  color: var(--champagne);
 }
 
 /* ==========================================================================
@@ -900,12 +1075,17 @@ a {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  transition: border-color var(--transition), box-shadow var(--transition);
+  transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition);
+}
+
+.catalog-card--featured {
+  border-top: 2px solid var(--champagne);
 }
 
 .catalog-card:hover {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-subtle);
+  transform: translateY(-2px);
 }
 
 .catalog-card__media {
@@ -923,21 +1103,57 @@ a {
 }
 
 .catalog-card:hover .catalog-card__media img {
-  transform: scale(1.035);
+  transform: scale(1.045);
 }
 
-.catalog-card__deposit-tag {
+.catalog-card__tags {
   position: absolute;
   top: 0.85rem;
   left: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.catalog-card__signature-tag {
+  background: var(--espresso-deep);
+  color: var(--champagne);
+  border: 1px solid rgba(198, 164, 119, 0.55);
+  padding: 0.25rem 0.62rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.catalog-card__deposit-tag {
   background: rgba(250, 247, 243, 0.94);
   color: var(--espresso-deep);
   border: 1px solid rgba(73, 59, 56, 0.16);
   padding: 0.25rem 0.6rem;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
+}
+
+.catalog-card__meta-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.catalog-card__meta-top .catalog-card__cat {
+  margin-bottom: 0;
+}
+
+.catalog-card__price {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .catalog-card__body {
@@ -1013,6 +1229,14 @@ a {
   border-color: var(--primary);
 }
 
+.btn-reserve-card svg {
+  transition: transform var(--transition);
+}
+
+.btn-reserve-card:hover svg {
+  transform: translateX(3px);
+}
+
 /* ==========================================================================
    D. GALERÍA EDITORIAL ASIMÉTRICA
    ========================================================================== */
@@ -1080,8 +1304,128 @@ a {
 }
 
 /* ==========================================================================
-   E. EXPERIENCIA Y CONFIANZA / SOBRE NOSOTROS
+   E. EXPERIENCIA Y CONFIANZA / SOBRE NOSOTROS (FRANJA ESPRESSO DE CONTRASTE)
    ========================================================================== */
+.section--espresso {
+  background:
+    radial-gradient(620px circle at 90% 10%, rgba(198, 164, 119, 0.11), transparent 55%),
+    #2A201E;
+  color: var(--ivory);
+  border-top: 1px solid rgba(198, 164, 119, 0.22);
+  border-bottom: 1px solid rgba(198, 164, 119, 0.22);
+}
+
+[data-theme="dark"] .section--espresso {
+  background:
+    radial-gradient(620px circle at 90% 10%, rgba(198, 164, 119, 0.08), transparent 55%),
+    #140F0E;
+}
+
+.section--espresso .eyebrow,
+.section--espresso .values-kicker,
+.section--espresso .value-num {
+  color: var(--champagne);
+}
+
+.section--espresso .section-title,
+.section--espresso .about-quote,
+.section--espresso .value-item h3 {
+  color: var(--ivory);
+}
+
+.section--espresso .value-item p {
+  color: rgba(250, 247, 243, 0.76);
+}
+
+.section--espresso .values-list,
+.section--espresso .value-item {
+  border-color: rgba(250, 247, 243, 0.14);
+}
+
+.section--espresso .about-image-frame {
+  border-color: rgba(198, 164, 119, 0.35);
+  background: #1F1716;
+}
+
+/* Reseñas editoriales dentro de la franja espresso */
+.testimonials-block {
+  margin-top: clamp(3rem, 5.5vw, 4.75rem);
+  padding-top: clamp(2.5rem, 4.5vw, 3.75rem);
+  border-top: 1px solid rgba(250, 247, 243, 0.14);
+}
+
+.testimonials-head {
+  margin-bottom: 1.75rem;
+}
+
+.testimonials-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  color: var(--ivory);
+}
+
+.testimonials-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 760px) {
+  .testimonials-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.testimonial-card {
+  margin: 0;
+  padding: 1.5rem 1.45rem;
+  background: rgba(250, 247, 243, 0.045);
+  border: 1px solid rgba(198, 164, 119, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.testimonial-stars {
+  color: var(--champagne);
+  font-size: 0.78rem;
+  letter-spacing: 0.22em;
+}
+
+.testimonial-quote {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: rgba(250, 247, 243, 0.92);
+  flex: 1;
+}
+
+.testimonial-meta {
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(250, 247, 243, 0.12);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.testimonial-meta strong {
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.testimonial-meta span {
+  color: var(--champagne);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+}
+
 .about-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1165,6 +1509,20 @@ a {
   margin: 0 auto 2.25rem;
 }
 
+.stepper-progress {
+  height: 2px;
+  background: var(--border);
+  margin-bottom: -1px;
+  overflow: hidden;
+}
+
+.stepper-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--champagne);
+  transition: width 0.35s var(--ease);
+}
+
 .stepper-list {
   list-style: none;
   margin: 0;
@@ -1237,7 +1595,38 @@ a {
 .aside-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  padding: 1.65rem 1.5rem;
+  overflow: hidden;
+  box-shadow: var(--shadow-subtle);
+}
+
+.aside-card__header {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1.15rem 1.4rem;
+  background: var(--espresso-deep);
+  color: var(--ivory);
+  border-bottom: 1px solid rgba(198, 164, 119, 0.35);
+}
+
+[data-theme="dark"] .aside-card__header {
+  background: #140F0E;
+}
+
+.aside-card__eyebrow {
+  margin: 0 0 0.1rem;
+  color: var(--champagne);
+  font-size: 0.64rem;
+}
+
+.aside-card__header .aside-title {
+  color: var(--ivory);
+  font-size: 1.18rem;
+  margin: 0;
+}
+
+.aside-card__body {
+  padding: 1.35rem 1.45rem 1.55rem;
 }
 
 .aside-title {
@@ -1868,6 +2257,59 @@ a {
   color: var(--text);
 }
 
+/* Tarjeta de Cita Digital (Paso 4) */
+.ticket-card {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  margin-bottom: 1.25rem;
+  overflow: hidden;
+  box-shadow: var(--shadow-subtle);
+}
+
+.ticket-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  background: var(--espresso-deep);
+  color: var(--ivory);
+  border-bottom: 1px solid rgba(198, 164, 119, 0.4);
+}
+
+.ticket-card__brand {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+}
+
+.ticket-card__tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--champagne);
+}
+
+.ticket-card .confirmation-details {
+  border-top: none;
+  border-bottom: none;
+  margin-bottom: 0;
+  padding: 0.25rem 1.25rem;
+}
+
+.detail-row--code {
+  border-bottom-style: dashed;
+  border-bottom-color: rgba(198, 164, 119, 0.55);
+  padding: 0.9rem 0;
+}
+
+.ticket-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.08rem;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
 .confirmation-details {
   text-align: left;
   border-top: 1px solid var(--border);
@@ -2351,10 +2793,17 @@ a {
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);
+  border-top: 2px solid var(--champagne);
   padding: 1.15rem 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  transition: box-shadow var(--transition), transform var(--transition);
+}
+
+.kpi-card:hover {
+  box-shadow: var(--shadow-subtle);
+  transform: translateY(-1px);
 }
 
 .kpi-label {

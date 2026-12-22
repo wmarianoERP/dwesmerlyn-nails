@@ -5,6 +5,7 @@
    ========================================================================== */
 const APP_CONFIG = window.DW_CONFIG;
 const SERVICES = window.DW_SERVICES;
+const TESTIMONIALS = Array.isArray(window.DW_TESTIMONIALS) ? window.DW_TESTIMONIALS : [];
 
 /* ==========================================================================
    ESTADO GLOBAL DE LA APLICACIÓN
@@ -417,6 +418,9 @@ const dom = {
   currentYear: document.getElementById('current-year'),
 
   catalogGrid: document.getElementById('catalog-grid'),
+  testimonialsGrid: document.getElementById('testimonials-grid'),
+  stepperProgressFill: document.getElementById('stepper-progress-fill'),
+  siteHeader: document.getElementById('site-header'),
   asideService: document.getElementById('aside-service'),
   asideDuration: document.getElementById('aside-duration'),
   asideDate: document.getElementById('aside-date'),
@@ -509,6 +513,10 @@ function goToStep(stepNumber) {
       item.removeAttribute('aria-current');
     }
   });
+
+  if (dom.stepperProgressFill) {
+    dom.stepperProgressFill.style.width = `${Math.min(100, Math.max(25, stepNumber * 25))}%`;
+  }
 
   if (stepNumber === 2) {
     renderStep2Summary();
@@ -620,23 +628,36 @@ function updateLiveSummary() {
    ========================================================================== */
 function renderCatalog() {
   if (!dom.catalogGrid) return;
-  const list = state.activeCatalogCategory === 'todos'
-    ? SERVICES
-    : SERVICES.filter((s) => s.category === state.activeCatalogCategory);
+  let list = SERVICES;
+  if (state.activeCatalogCategory === 'destacados') {
+    list = SERVICES.filter((s) => s.featured);
+  } else if (state.activeCatalogCategory !== 'todos') {
+    list = SERVICES.filter((s) => s.category === state.activeCatalogCategory);
+  }
 
   dom.catalogGrid.innerHTML = '';
 
   list.forEach((service) => {
     const requiresDeposit = service.duration > APP_CONFIG.depositThresholdMinutes;
+    const isFeatured = Boolean(service.featured);
+    const priceBadge = service.priceLabel
+      ? `<span class="catalog-card__price">${escapeHtml(service.priceLabel)}</span>`
+      : '';
     const card = document.createElement('article');
-    card.className = 'catalog-card';
+    card.className = `catalog-card${isFeatured ? ' catalog-card--featured' : ''}`;
     card.innerHTML = `
       <div class="catalog-card__media">
         <img src="${service.image}" alt="${escapeHtml(service.name)} en D\` Wesmerlyn Nails" width="880" height="660" loading="lazy">
-        ${requiresDeposit ? '<span class="catalog-card__deposit-tag">Depósito 30%</span>' : ''}
+        <div class="catalog-card__tags">
+          ${isFeatured ? '<span class="catalog-card__signature-tag">Firma del estudio</span>' : ''}
+          ${requiresDeposit ? '<span class="catalog-card__deposit-tag">Depósito 30%</span>' : ''}
+        </div>
       </div>
       <div class="catalog-card__body">
-        <span class="catalog-card__cat">${escapeHtml(service.categoryLabel)}</span>
+        <div class="catalog-card__meta-top">
+          <span class="catalog-card__cat">${escapeHtml(service.categoryLabel)}</span>
+          ${priceBadge}
+        </div>
         <h3 class="catalog-card__title">${escapeHtml(service.name)}</h3>
         <p class="catalog-card__desc">${escapeHtml(service.description)}</p>
         <div class="catalog-card__footer">
@@ -660,6 +681,31 @@ function renderCatalog() {
 
     dom.catalogGrid.appendChild(card);
   });
+}
+
+function renderTestimonials() {
+  if (!dom.testimonialsGrid || !TESTIMONIALS.length) return;
+  dom.testimonialsGrid.innerHTML = TESTIMONIALS.map(
+    (item) => `
+      <figure class="testimonial-card">
+        <span class="testimonial-stars" aria-label="Valoración cinco estrellas">★★★★★</span>
+        <blockquote class="testimonial-quote">“${escapeHtml(item.quote)}”</blockquote>
+        <figcaption class="testimonial-meta">
+          <strong>${escapeHtml(item.author)}</strong>
+          <span>${escapeHtml(item.service)}</span>
+        </figcaption>
+      </figure>
+    `
+  ).join('');
+}
+
+function initHeaderScrollEffect() {
+  if (!dom.siteHeader) return;
+  const onScroll = () => {
+    dom.siteHeader.classList.toggle('is-scrolled', window.scrollY > 18);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
 }
 
 function initCatalogTabs() {
@@ -1726,6 +1772,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initCalendarState();
   initCatalogTabs();
   renderCatalog();
+  renderTestimonials();
+  initHeaderScrollEffect();
   initCategoryFilters();
   renderServices();
   updateLiveSummary();
