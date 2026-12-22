@@ -17,7 +17,7 @@ Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con e
 ├── admin.html               # Panel privado de agenda (control diario, mensual, alertas y export CSV)
 ├── admin.js                 # Lógica del panel de agenda (Local / Google Sheets / Supabase)
 ├── manifest.webmanifest     # Metadatos PWA instalable (Android, escritorio e iOS)
-├── sw.js                    # Service Worker v2.3.2 (precache, SWR shell, cache-first media, network-first HTML)
+├── sw.js                    # Service Worker v2.3.3 (precache, SWR shell, cache-first media, network-first HTML)
 ├── offline.html             # Página amigable sin conexión con botón directo a WhatsApp
 ├── robots.txt               # Reglas de rastreo para buscadores
 ├── sitemap.xml              # Mapa del sitio para SEO local
@@ -131,7 +131,7 @@ Abre `http://localhost:3000` (pública) y `http://localhost:3000/admin.html` (pa
 ### Verificación en Chrome DevTools (`F12`)
 1. **Application > Manifest:** Verifica `D` Wesmerlyn Nails`, `theme_color: #493B38`, `background_color: #FAF7F3`, `display: standalone` y los 3 íconos sin advertencias.
 2. **Application > Service Workers:** Confirma que `sw.js` esté activo, prueba el modo **Offline** y navega a `/ruta-inexistente` para validar `offline.html`.
-3. **Application > Cache Storage:** Verifica `wesmerlyn-static-v2.3.2` (con `index.html`, `styles.css`, `config.js`, `app.js`, `offline.html`, `manifest.webmanifest`, íconos y `hero-editorial.jpg`).
+3. **Application > Cache Storage:** Verifica `wesmerlyn-static-v2.3.3` (con `index.html`, `styles.css`, `config.js`, `app.js`, `offline.html`, `manifest.webmanifest`, íconos y `hero-editorial.jpg`).
 4. **Lighthouse (Mobile en Incógnito):** Audita **Performance**, **Accessibility**, **Best Practices** y **SEO** buscando superar **90/100**.
 
 ---
