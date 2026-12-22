@@ -3,4 +3,4 @@ Allow: /
 Disallow: /offline.html
 Disallow: /admin.html
 
-Sitemap: https://dwesmerlybnails.netlify.app/sitemap.xml
+Sitemap: https://dwesmerlynnails.netlify.app/sitemap.xml

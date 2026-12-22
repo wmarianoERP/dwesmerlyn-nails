@@ -69,13 +69,24 @@ revoke select on public.appointments from anon;
 grant select (appointment_date, start_minutes, duration_minutes, status) on public.appointments to anon;
 grant insert on public.appointments to anon;
 
--- Política 1: La PWA pública puede insertar nuevas citas
+-- Política 1: La PWA pública puede insertar nuevas citas (forzando estado confirmado, depósito sin pagar, fecha vigente y horario laboral)
 drop policy if exists "public_insert_appointments" on public.appointments;
 create policy "public_insert_appointments"
   on public.appointments
   for insert
   to anon
-  with check (status = 'confirmed');
+  with check (
+    status = 'confirmed'
+    and deposit_paid = false
+    and appointment_date >= (now() at time zone 'America/Santo_Domingo')::date
+    and appointment_date <= ((now() at time zone 'America/Santo_Domingo')::date + 60)
+    and start_minutes % 30 = 0
+    and (
+      (extract(dow from appointment_date) <> 0 and start_minutes >= 540 and (start_minutes + duration_minutes) <= 1140)
+      or
+      (extract(dow from appointment_date) = 0 and start_minutes >= 600 and (start_minutes + duration_minutes) <= 960)
+    )
+  );
 
 -- Política 2: Permitir lectura de horarios ocupados (solo las 4 columnas autorizadas arriba)
 drop policy if exists "public_read_slots" on public.appointments;
@@ -85,7 +96,9 @@ create policy "public_read_slots"
   to anon
   using (status <> 'cancelled');
 
--- Política 3: Acceso completo para la administradora autenticada en admin.html
+-- Política 3: Acceso completo SOLO para la administradora autorizada en admin.html
+-- IMPORTANTE: Deshabilita el registro público (Enable Sign Ups = OFF) en Supabase Auth
+-- y asigna app_metadata.role = 'admin' a tu usuario administrador, o reemplaza el correo abajo.
 grant select, insert, update, delete on public.appointments to authenticated;
 
 drop policy if exists "admin_full_access" on public.appointments;
@@ -93,5 +106,9 @@ create policy "admin_full_access"
   on public.appointments
   for all
   to authenticated
-  using (true)
-  with check (true);
+  using (
+    coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+  )
+  with check (
+    coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+  );

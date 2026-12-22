@@ -3,19 +3,28 @@
 /* ==========================================================================
    Service Worker — D` Wesmerlyn Nails PWA
    - Precache de shell estático e íconos
-   - Cache-First para activos estáticos (CSS, JS, íconos, manifest)
+   - Stale-While-Revalidate para shell mutable (CSS, JS, manifest)
+   - Cache-First para activos inmutables (íconos e imágenes)
    - Network-First con respaldo offline.html para navegación HTML
    - Versionado de caché y limpieza automática de cachés antiguas
    ========================================================================== */
 
-const CACHE_VERSION = 'v2.1.0';
+const CACHE_VERSION = 'v2.3.2';
 const STATIC_CACHE = `wesmerlyn-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `wesmerlyn-runtime-${CACHE_VERSION}`;
+
+const STALE_WHILE_REVALIDATE_PATHS = new Set([
+  '/config.js',
+  '/app.js',
+  '/styles.css',
+  '/manifest.webmanifest'
+]);
 
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
+  '/config.js',
   '/app.js',
   '/manifest.webmanifest',
   '/offline.html',
@@ -29,12 +38,13 @@ const PRECACHE_ASSETS = [
 ];
 
 // Instalación: precache de archivos esenciales
+// Nota: no llamamos a self.skipWaiting() aquí para evitar recargas abruptas
+// mientras una clienta completa una reserva; la UI ofrece el botón "Actualizar ahora".
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
       .then((cache) => cache.addAll(PRECACHE_ASSETS))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -81,9 +91,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Activos estáticos (CSS, JS, íconos, manifest) -> Cache-First
+  // 2. Shell mutable (config.js, app.js, styles.css, manifest) -> Stale-While-Revalidate
+  if (STALE_WHILE_REVALIDATE_PATHS.has(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request));
+    return;
+  }
+
+  // 3. Activos estáticos inmutables (íconos, imágenes) -> Cache-First
   event.respondWith(cacheFirstStatic(request));
 });
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+
+  const networkPromise = fetch(request)
+    .then((networkResponse) => {
+      if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+        cache.put(request, networkResponse.clone());
+      }
+      return networkResponse;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    return cached;
+  }
+
+  const fresh = await networkPromise;
+  return fresh || new Response('', { status: 503, statusText: 'Offline' });
+}
 
 async function networkFirstNavigation(request) {
   try {

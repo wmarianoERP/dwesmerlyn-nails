@@ -1,8 +1,8 @@
-# D` Wesmerlyn Nails — PWA de Reservas
+# D` Wesmerlyn Nails — PWA de Reservas y Panel de Agenda
 
-Aplicación Web Progresiva (PWA) estática y lista para producción para **D` Wesmerlyn Nails** (centro de uñas acrílicas, nail art, manicure profesional y pedicure spa en Santo Domingo, República Dominicana).
+Aplicación Web Progresiva (PWA) estática lista para producción para **D` Wesmerlyn Nails** (estudio de uñas acrílicas, gel, polygel, nail art, manicure profesional y pedicure spa en Santo Domingo, República Dominicana).
 
-Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con diseño rosa elegante (`#d6336c` / `#fff5f8`), modo claro/oscuro automático y manual, flujo de reservas en 4 pasos con confirmación por WhatsApp, bloqueo de horarios ocupados, SEO local y soporte offline.
+Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con estética editorial (marfil `#FAF7F3`, espresso `#493B38` y champagne `#C6A477`), modo claro/oscuro, flujo de reservas en 4 pasos con confirmación por WhatsApp (`(849) 502-9986`), bloqueo real de horarios ocupados, gestión de cambios (`?cita=CODIGO`), panel administrativo de agenda, SEO local y soporte offline.
 
 ---
 
@@ -11,21 +11,23 @@ Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con d
 ```text
 /
 ├── index.html               # Página principal, flujo de reservas, SEO, Schema.org y modales
-├── styles.css               # Diseño rosa elegante, modo claro/oscuro, móvil primero y WCAG AA
+├── styles.css               # Diseño editorial marfil/espresso/champagne, modo claro/oscuro y WCAG AA
+├── config.js                # Configuración centralizada y catálogo de 14 servicios (compartido)
 ├── app.js                   # Lógica de reservas, calendario RD, validaciones, sync backend y PWA
-├── manifest.webmanifest     # Metadatos PWA instalable (Android, escritorio e iOS)
-├── sw.js                    # Service Worker (precache, cache-first estáticos, network-first HTML)
-├── offline.html             # Página amigable sin conexión con botón directo a WhatsApp
-├── admin.html               # Panel privado de agenda (control diario, mensual y export CSV)
+├── admin.html               # Panel privado de agenda (control diario, mensual, alertas y export CSV)
 ├── admin.js                 # Lógica del panel de agenda (Local / Google Sheets / Supabase)
+├── manifest.webmanifest     # Metadatos PWA instalable (Android, escritorio e iOS)
+├── sw.js                    # Service Worker v2.3.2 (precache, SWR shell, cache-first media, network-first HTML)
+├── offline.html             # Página amigable sin conexión con botón directo a WhatsApp
 ├── robots.txt               # Reglas de rastreo para buscadores
 ├── sitemap.xml              # Mapa del sitio para SEO local
-├── netlify.toml             # Configuración de producción y caché para Netlify
-├── vercel.json              # Configuración de producción y caché para Vercel
-├── supabase-schema.sql      # Script SQL listo para bloquear horarios ocupados en Supabase
-├── google-apps-script.gs    # Script alternativo para guardar citas en Google Sheets + Calendar
+├── netlify.toml             # Configuración de producción, caché y CSP para Netlify
+├── vercel.json              # Configuración de producción, caché y CSP para Vercel
+├── supabase-schema.sql      # Script SQL listo para bloquear horarios ocupados y RLS en Supabase
+├── google-apps-script.gs    # Backend gratuito con Google Sheets + Google Calendar
+├── tests/project.test.js    # Pruebas automatizadas con Node nativo (node --test)
 ├── README.md                # Esta guía
-├── images/                  # Fotografías editoriales (puedes sustituirlas por fotos reales del salón)
+├── images/                  # Fotografías editoriales del estudio y servicios
 └── icons/
     ├── icon-192.png         # Ícono PWA 192x192
     ├── icon-512.png         # Ícono PWA 512x512
@@ -38,168 +40,120 @@ Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con d
 
 ---
 
-## 2. Configuración antes de subir a producción
+## 2. Configuración centralizada (`config.js`)
 
-### A. Actualizar tu dominio real (SEO y Open Graph)
-Antes de publicar con tu dominio definitivo, reemplaza `https://wesmerlynnails.com` por tu dominio real en:
-1. `index.html` (`canonical`, `og:url`, `og:image`, `twitter:image` y el bloque `application/ld+json`).
-2. `robots.txt` (`Sitemap:`).
-3. `sitemap.xml` (`<loc>`).
+Toda la configuración compartida entre `index.html` y `admin.html` vive en **`config.js`**:
+- **Dominio de producción:** `https://dwesmerlynnails.netlify.app`
+- **Correo oficial:** `pbelkisbetania@gmail.com`
+- **WhatsApp oficial:** `(849) 502-9986` (`18495029986`)
+- **Catálogo de servicios (`DW_SERVICES`):** 14 servicios con duración exacta (30 a 150 min).
+- **Backend (`DW_CONFIG.backend`):** actualmente configurado con `provider: 'sheets'`.
+- **Analítica (`DW_CONFIG.analytics`):** listo para GA4 y/o Plausible.
 
-### B. Activar bloqueo real de horarios ocupados (elige 1 opción)
+### A. Cambiar a un dominio propio en el futuro
+Si más adelante compras un dominio propio (ej. `https://dwesmerlynnails.com`), actualiza `https://dwesmerlynnails.netlify.app` en:
+1. `config.js` (`siteUrl` y `siteHost`).
+2. `index.html` (`canonical`, `og:url`, `og:image`, `twitter:image` y el bloque `application/ld+json`).
+3. `robots.txt` (`Sitemap:`).
+4. `sitemap.xml` (`<loc>`).
 
-Por defecto, `app.js` usa `provider: 'local'` para funcionar inmediatamente en pruebas. Para producción (evitar que dos clientas reserven la misma hora desde teléfonos distintos), configura una de estas dos opciones gratuitas en `APP_CONFIG.backend` dentro de `app.js`:
+### B. Backend de bloqueo de horarios ocupados
 
-#### Opción 1: Supabase (Recomendada — gratis y rápida)
+#### Opción activa: Google Sheets + Google Calendar + Gmail (`provider: 'sheets'`)
+1. Inicia sesión en Google con **`pbelkisbetania@gmail.com`**, crea o abre la hoja de cálculo *"Citas D Wesmerlyn Nails"* y ve a **Extensiones > Apps Script**.
+2. Pega el contenido actualizado de `google-apps-script.gs` (incluye guardado en Sheets, creación de evento en Google Calendar en hora de RD y envío automático de correos al salón y a cada clienta).
+3. Configura tu clave privada de administradora (no hardcodeada en el código):
+   - Ve a **Configuración del proyecto > Propiedades del script > Añadir propiedad del script**.
+   - **Propiedad:** `ADMIN_PIN`
+   - **Valor:** una clave fuerte (recomendado 8+ caracteres).
+   - El script valida la clave vía `POST` (nunca en la URL) y bloquea 10 minutos tras 5 intentos fallidos.
+4. Ve a **Implementar > Nueva implementación > Aplicación web** (*Ejecutar como: Yo (`pbelkisbetania@gmail.com`)*, *Quién tiene acceso: Cualquier persona*) y autoriza los permisos de Sheets, Calendar y Gmail.
+5. Copia la URL `/exec` resultante en `DW_CONFIG.backend.sheetsWebAppUrl` dentro de `config.js`.
+
+#### Opción alternativa: Supabase (`provider: 'supabase'`)
 1. Crea un proyecto gratuito en [supabase.com](https://supabase.com).
-2. Ve a **SQL Editor**, pega el contenido de `supabase-schema.sql` y ejecútalo.
-   - El script crea la tabla `appointments`, un trigger anti-solapamiento y políticas RLS que permiten consultar **únicamente** horarios ocupados sin exponer datos personales de clientas.
-3. Ve a **Project Settings > API** y copia tu **Project URL** y **anon public key**.
-4. En `app.js`, actualiza `APP_CONFIG.backend`:
-   ```js
-   backend: {
-     provider: 'supabase',
-     supabaseUrl: 'https://TU-PROYECTO.supabase.co',
-     supabaseAnonKey: 'TU-ANON-KEY',
-     supabaseTable: 'appointments',
-     sheetsWebAppUrl: ''
-   }
-   ```
-
-#### Opción 2: Google Sheets + Google Calendar (Gratis)
-1. Crea una hoja nueva en Google Sheets (ej. *"Citas D Wesmerlyn Nails"*).
-2. Abre **Extensiones > Apps Script** y pega el contenido de `google-apps-script.gs`.
-3. Haz clic en **Implementar > Nueva implementación > Aplicación web**:
-   - **Ejecutar como:** Yo
-   - **Quién tiene acceso:** Cualquier persona
-4. Autoriza los permisos (Google Sheets y Google Calendar) y copia la URL `/exec`.
-5. En `app.js`, actualiza `APP_CONFIG.backend`:
-   ```js
-   backend: {
-     provider: 'sheets',
-     supabaseUrl: '',
-     supabaseAnonKey: '',
-     supabaseTable: 'appointments',
-     sheetsWebAppUrl: 'https://script.google.com/macros/s/TU-ID/exec'
-   }
-   ```
+2. En **SQL Editor**, ejecuta `supabase-schema.sql`:
+   - Crea `public.appointments`, el trigger anti-solapamiento y políticas RLS que protegen los datos personales (PII), fuerzan `deposit_paid = false` en reservas públicas y restringen el acceso admin a usuarios con `app_metadata.role = 'admin'`.
+3. En **Authentication > Providers > Email**, deshabilita registros públicos (**Enable Sign Ups = OFF**) y crea manualmente tu usuario administradora con `app_metadata: { "role": "admin" }`.
+4. Copia tu **Project URL** y **anon public key** en `DW_CONFIG.backend` dentro de `config.js` y cambia `provider: 'supabase'`.
 
 ### C. Activar Analítica (Google Analytics 4 o Plausible)
-En `app.js`, completa uno o ambos campos en `APP_CONFIG.analytics`:
+En `config.js`, completa uno o ambos campos en `DW_CONFIG.analytics`:
 ```js
 analytics: {
-  ga4MeasurementId: 'G-XXXXXXXXXX', // Tu ID de medición de GA4
-  plausibleDomain: ''               // O tu dominio en Plausible, ej: 'wesmerlynnails.com'
+  ga4MeasurementId: 'G-XXXXXXXXXX',       // Tu ID de medición de GA4
+  plausibleDomain: 'dwesmerlynnails.netlify.app' // O tu dominio en Plausible
 }
 ```
-Eventos de conversión configurados automáticamente:
+Eventos configurados automáticamente:
 - `reserva_iniciada`: al seleccionar un servicio en el paso 1.
-- `reserva_confirmada`: al confirmar la cita (incluye servicio, duración, fecha y si requiere depósito).
-- `clic_whatsapp`: al tocar el botón de WhatsApp en confirmación, aviso de domingo o pie de página.
-- `pwa_instalada`: cuando una clienta instala la app en su dispositivo.
+- `reserva_confirmada`: al confirmar la cita (incluye servicio, duración, fecha, depósito y domingo).
+- `solicitud_cambio_cita`: al solicitar reprogramación, cambio de servicio o cancelación.
+- `clic_whatsapp`: al tocar cualquier botón de WhatsApp.
+- `pwa_instalada`: cuando una clienta instala la app.
 
 ---
 
 ## 3. Despliegue gratis con HTTPS
 
 ### Opción A: Netlify (incluye `netlify.toml` listo)
-1. Crea una cuenta en [app.netlify.com](https://app.netlify.com).
-2. **Despliegue rápido (Drag & Drop):**
-   - Ve a **Sites > Add new site > Deploy manually** y arrastra toda la carpeta del proyecto.
-3. **Despliegue continuo con GitHub (recomendado):**
-   - Sube el proyecto a un repositorio en GitHub.
-   - En Netlify elige **Import an existing project**, selecciona el repo y deja:
-     - **Build command:** *(vacío)*
-     - **Publish directory:** `.`
-4. Netlify aplicará automáticamente `netlify.toml`, incluyendo:
+1. En [app.netlify.com](https://app.netlify.com), conecta tu repositorio de GitHub (o arrastra la carpeta en **Deploy manually**).
+2. Deja **Build command** vacío y **Publish directory:** `.`.
+3. Netlify aplicará automáticamente `netlify.toml`, incluyendo:
+   - `Content-Security-Policy`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
    - `Cache-Control: no-cache, no-store, must-revalidate` para `/sw.js`.
    - `Content-Type: application/manifest+json` para `/manifest.webmanifest`.
-   - Caché de 1 año inmutable para `/icons/*`.
-   - Encabezados de seguridad y **HTTPS obligatorio (HSTS)**.
+   - `no-store` y `X-Robots-Tag: noindex, nofollow` para `/admin.html` y `/admin.js`.
 
 ### Opción B: Vercel (incluye `vercel.json` listo)
-1. Crea una cuenta en [vercel.com](https://vercel.com).
-2. Importa tu repositorio de GitHub o ejecuta `npx vercel --prod` desde la carpeta del proyecto.
-3. Selecciona **Framework Preset: Other** y **Output Directory:** `.`.
-4. Vercel aplicará automáticamente los headers de `vercel.json` y activará HTTPS gratuito.
+1. Importa tu repositorio en [vercel.com](https://vercel.com) o ejecuta `npx vercel --prod`.
+2. Selecciona **Framework Preset: Other** y **Output Directory:** `.`.
+
+> **Nota de actualización de caché:** Cuando actualices `styles.css`, `config.js`, `app.js` o `sw.js`, incrementa `CACHE_VERSION` en `sw.js` (por ejemplo de `v2.3.0` a `v2.3.1`). Las usuarias verán el aviso *"Hay una nueva versión disponible"* con el botón **Actualizar ahora**, sin recargarles la página a mitad de una reserva.
 
 ---
 
-## 4. Cómo conectar un dominio propio paso a paso
+## 4. Verificación local y Lighthouse
 
-1. Compra tu dominio (ej. `wesmerlynnails.com` o `wesmerlynnails.com.do`) en un registrador como Namecheap, Cloudflare, GoDaddy o NIC.do.
-2. **En Netlify:**
-   - Entra a tu sitio > **Domain management > Add a domain** y escribe tu dominio (ej. `wesmerlynnails.com`).
-   - En el panel DNS de tu registrador, agrega:
-     - Registro **A** para `@` apuntando a `75.2.60.5` (IP del balanceador de Netlify).
-     - Registro **CNAME** para `www` apuntando a `tu-sitio.netlify.app`.
-   - Regresa a Netlify > **HTTPS** y haz clic en **Verify DNS configuration** > **Provision certificate** (Let's Encrypt gratuito y renovación automática).
-   - Activa **Force HTTPS** para redirigir todo tráfico HTTP a HTTPS.
-3. **En Vercel:**
-   - Entra a tu proyecto > **Settings > Domains > Add** y escribe tu dominio.
-   - Configura en tu registrador DNS:
-     - Registro **A** para `@` apuntando a `76.76.21.21`.
-     - Registro **CNAME** para `www` apuntando a `cname.vercel-dns.com`.
-   - Vercel emitirá el certificado SSL/HTTPS automáticamente en pocos minutos.
+### Pruebas automatizadas (sin dependencias)
+Con Node.js 18+ puedes validar la lógica de reservas, la seguridad de Google Apps Script y la integridad de todos los archivos antes de desplegar:
+```powershell
+node --test
+```
 
-> **Nota:** Si cambias el archivo `sw.js` o `styles.css`/`app.js` en futuras actualizaciones, incrementa `CACHE_VERSION` en `sw.js` (por ejemplo de `v1.0.0` a `v1.0.1`) para que las usuarias reciban el aviso de actualización y se limpien las cachés antiguas.
-
----
-
-## 5. Cómo verificar la PWA en Chrome DevTools y Lighthouse
-
-### Prueba local antes de subir
-Ejecuta un servidor estático local (los Service Workers requieren `localhost` o `HTTPS`):
+### Prueba local
+Los Service Workers requieren `localhost` o `HTTPS`:
 ```powershell
 npx serve . -l 3000
 ```
-Abre `http://localhost:3000` en Google Chrome.
+Abre `http://localhost:3000` (pública) y `http://localhost:3000/admin.html` (panel privado).
 
 ### Verificación en Chrome DevTools (`F12`)
-1. **Application > Manifest:**
-   - Verifica que aparezca `D` Wesmerlyn Nails` (`short_name: Wesmerlyn Nails`), `start_url: /`, `display: standalone`, `theme_color: #d6336c` y los 3 íconos sin advertencias ni errores.
-   - Marca la casilla **Show only the minimum safe area for maskable icons** para confirmar que `icon-maskable-512.png` no se recorta.
-2. **Application > Service Workers:**
-   - Comprueba que `sw.js` esté en estado **activated and is running**.
-   - Activa la casilla **Offline**, recarga la página y verifica que la app sigue cargando desde caché.
-   - Prueba navegar a `/ruta-inexistente` en modo **Offline** para verificar que aparece `offline.html` con el botón directo de WhatsApp.
-3. **Application > Cache Storage:**
-   - Verifica que existan `wesmerlyn-static-v1.0.0` (con `index.html`, `styles.css`, `app.js`, `offline.html`, `manifest.webmanifest` e íconos).
-4. **Network:**
-   - Confirma en producción que `sw.js` responda con `cache-control: no-cache, no-store, must-revalidate`.
-
-### Auditoría con Lighthouse
-1. Abre la web desplegada en **HTTPS** en una ventana de **Incógnito** (para evitar interferencias de extensiones).
-2. Abre DevTools (`F12`) > pestaña **Lighthouse**.
-3. Selecciona **Device: Mobile** y marca **Performance**, **Accessibility**, **Best Practices** y **SEO**.
-4. Haz clic en **Analyze page load**.
-5. Verifica que todas las categorías superen **90/100**.
+1. **Application > Manifest:** Verifica `D` Wesmerlyn Nails`, `theme_color: #493B38`, `background_color: #FAF7F3`, `display: standalone` y los 3 íconos sin advertencias.
+2. **Application > Service Workers:** Confirma que `sw.js` esté activo, prueba el modo **Offline** y navega a `/ruta-inexistente` para validar `offline.html`.
+3. **Application > Cache Storage:** Verifica `wesmerlyn-static-v2.3.2` (con `index.html`, `styles.css`, `config.js`, `app.js`, `offline.html`, `manifest.webmanifest`, íconos y `hero-editorial.jpg`).
+4. **Lighthouse (Mobile en Incógnito):** Audita **Performance**, **Accessibility**, **Best Practices** y **SEO** buscando superar **90/100**.
 
 ---
 
-## 6. Lista de pruebas (QA Checklist)
+## 5. Lista de pruebas (QA Checklist)
 
-### Instalación PWA
-- [ ] **Android (Chrome):** Aparece el banner/botón **"Instalar app"**. Al instalar, se crea el ícono rosa **DW** en la pantalla de inicio y se abre en modo `standalone` (sin barra de direcciones).
-- [ ] **iPhone / iPad (Safari):** Aparece el aviso con instrucciones para iOS. Al tocar **Compartir > Añadir a pantalla de inicio**, el ícono `apple-touch-icon.png` se muestra nítido y la app abre a pantalla completa.
-- [ ] **Actualización SW:** Al subir `CACHE_VERSION` en `sw.js`, aparece la barra superior *"Hay una nueva versión disponible de la app"* con botón **Actualizar ahora**.
+### Instalación PWA y Offline
+- [ ] **Android (Chrome):** Botón **App** / banner de instalación funcional; abre en modo `standalone` con el ícono **DW** marfil/espresso.
+- [ ] **iPhone / iPad (Safari):** Aviso e instrucciones de instalación visibles; `apple-touch-icon.png` nítido.
+- [ ] **Actualización SW:** Al subir `CACHE_VERSION`, aparece la barra superior con **Actualizar ahora** (sin recargar automáticamente en medio de una reserva).
+- [ ] **Modo Offline:** Aviso de sin conexión activo y `offline.html` muestra el botón directo a WhatsApp (`wa.me/18495029986`).
 
-### Modo Offline
-- [ ] Con la app abierta, activa **Modo Avión**: aparece el aviso superior de sin conexión y la navegación por servicios sigue funcionando.
-- [ ] Abre una ruta no cacheada (o visita `/offline.html`) sin internet: se muestra la pantalla offline amigable con el botón verde directo a WhatsApp (`wa.me/18495947066`).
+### Flujo de reserva (`index.html`)
+- [ ] **Paso 1:** Los 14 servicios muestran duraciones exactas (30 a 150 min) y filtros por categoría.
+- [ ] **Depósito 30%:** Aviso visible en Paso 1, Paso 3 y Paso 4 para servicios > 60 min (*Uñas acrílicas completas*, *Retoque acrílico*, *Uñas en gel*, *Polygel* y *Pedicure spa*).
+- [ ] **Paso 2:** Bloquea fechas pasadas, horarios fuera de 9:00 AM – 7:00 PM (Lun–Sáb) y horarios ocupados; domingos muestran aviso especial + enlace a WhatsApp.
+- [ ] **Paso 3:** Valida teléfono RD (`809`/`829`/`849`), correo, privacidad y campo honeypot (`#client-website`).
+- [ ] **Paso 4:** Confirmación por WhatsApp (`https://wa.me/18495029986`), descarga `.ics` (recordatorio 24 h) y enlace personal `?cita=CODIGO`.
 
-### Flujo completo de reserva
-- [ ] **Paso 1 (Servicio):** Los 14 servicios muestran sus duraciones exactas (30 a 150 min). Filtros de categoría funcionan correctamente.
-- [ ] **Aviso depósito 30%:** Al elegir un servicio de más de 60 min (*Uñas acrílicas completas*, *Retoque acrílico*, *Uñas en gel*, *Polygel* o *Pedicure spa*) aparece el aviso de depósito del 30% en Paso 1, Paso 3 y Paso 4.
-- [ ] **Paso 2 (Fecha y Hora):** No permite elegir fechas pasadas ni horarios que terminen después de las 7:00 PM (Lun–Sáb).
-- [ ] **Domingos:** Al tocar un domingo en el calendario aparece el aviso *"Domingos: citas especiales bajo reserva"* y el enlace directo a WhatsApp.
-- [ ] **Bloqueo de horarios ocupados:** Tras confirmar una cita (ej. 10:00 AM de 150 min), al volver a seleccionar el mismo día los horarios que se solapan (10:00 AM a 12:00 PM) desaparecen automáticamente de la lista.
-- [ ] **Paso 3 (Validación y Anti-spam):**
-  - Rechaza teléfonos que no empiecen por `809`, `829` u `849`.
-  - Valida formato de correo electrónico y casilla obligatoria de Política de Privacidad.
-  - Si se llena el campo honeypot oculto (`#client-website`), la solicitud es bloqueada.
-- [ ] **Paso 4 (Confirmación y WhatsApp):**
-  - Muestra exactamente: *"Hola, [Nombre]. Tu cita en D` Wesmerlyn Nails ha sido confirmada para el día [Fecha] a las [Hora]. Si necesitas realizar algún cambio, contáctanos con anticipación. ¡Te esperamos!"*
-  - El botón **Enviar confirmación por WhatsApp** abre `https://wa.me/18495947066` con el resumen precargado.
-  - El botón **Guardar en mi calendario** descarga el archivo `.ics` con recordatorio 24 horas antes.
-- [ ] **Accesibilidad y Diseño:** El interruptor de **modo claro/oscuro** conserva la preferencia tras recargar; todos los controles son navegables con teclado (`Tab` / `Enter` / `Esc`) y se ven bien en pantallas desde 360px hasta escritorio.
+### Panel de agenda (`admin.html`)
+- [ ] Acceso autenticado por `POST` con `ADMIN_PIN` (sin exponer clave en URL).
+- [ ] Muestra alerta de error visible si falla la conexión con el backend.
+- [ ] Alertas de citas próximas (24 h y urgentes <2 h) funcionando incluso al cambiar de mes o en fin de mes.
+- [ ] Cita manual filtra horas según duración del servicio y valida solapamientos; reactivar citas canceladas bloquea solapamientos y recrea el evento en Google Calendar.
+- [ ] Exportación CSV protegida contra Formula Injection y compatible con Excel (UTF-8 con BOM).

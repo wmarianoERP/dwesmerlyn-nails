@@ -2,47 +2,14 @@
 
 /* ==========================================================================
    PANEL DE AGENDA — D` Wesmerlyn Nails (admin.js)
-   Sincronizado con el mismo almacenamiento que index.html / app.js:
+   Sincronizado con el mismo almacenamiento que index.html / app.js (config.js):
    - 'local'    : Lee y actualiza localStorage (dw_bookings_v1)
    - 'sheets'   : Lee y actualiza Google Sheets + Calendar (google-apps-script.gs)
    - 'supabase' : Autentica vía Supabase Auth y gestiona public.appointments
    ========================================================================== */
 
-const ADMIN_CONFIG = {
-  salonName: 'D` Wesmerlyn Nails',
-  timezone: 'America/Santo_Domingo',
-  depositThresholdMinutes: 60,
-  openHour: 9,
-  closeHour: 19,
-  slotIntervalMinutes: 30,
-  defaultLocalPin: '2026',
-
-  // Debe coincidir con APP_CONFIG.backend en app.js
-  backend: {
-    provider: 'sheets',    // 'local' | 'sheets' | 'supabase'
-    supabaseUrl: '',       // Ej: 'https://tuproyecto.supabase.co'
-    supabaseAnonKey: '',   // Tu clave pública anon de Supabase
-    supabaseTable: 'appointments',
-    sheetsWebAppUrl: 'https://script.google.com/macros/s/AKfycbwWVKHtCgmT5OH1mpDo5I2ayuOaZt9blxWed2_jB-MmM7VuoR4Tv9RgL2NPNzUz4Z5Iug/exec'
-  }
-};
-
-const SERVICES = [
-  { id: 'acrilicas-completas', name: 'Uñas acrílicas completas', duration: 150 },
-  { id: 'retoque-acrilico', name: 'Retoque acrílico', duration: 90 },
-  { id: 'unas-gel', name: 'Uñas en gel', duration: 90 },
-  { id: 'polygel', name: 'Polygel', duration: 120 },
-  { id: 'manicure-clasico', name: 'Manicure clásico', duration: 45 },
-  { id: 'manicure-spa', name: 'Manicure spa', duration: 60 },
-  { id: 'pedicure-clasico', name: 'Pedicure clásico', duration: 60 },
-  { id: 'pedicure-spa', name: 'Pedicure spa', duration: 75 },
-  { id: 'decoracion-nail-art', name: 'Decoración nail art', duration: 45 },
-  { id: 'diseno-personalizado', name: 'Diseño personalizado', duration: 60 },
-  { id: 'piedras-cristales', name: 'Piedras y cristales', duration: 30 },
-  { id: 'reparacion-unas', name: 'Reparación de uñas', duration: 30 },
-  { id: 'retiro-acrilico', name: 'Retiro de acrílico', duration: 45 },
-  { id: 'esmaltado-semipermanente', name: 'Esmaltado semipermanente', duration: 45 }
-];
+const ADMIN_CONFIG = window.DW_CONFIG;
+const SERVICES = window.DW_SERVICES;
 
 const LOCAL_BOOKINGS_KEY = 'dw_bookings_v1';
 const LOCAL_PIN_KEY = 'dw_admin_pin_v1';
@@ -58,7 +25,10 @@ const state = {
   activeView: 'day',      // 'day' | 'month'
   statusFilter: 'all',
   searchQuery: '',
-  monthBookings: []
+  monthBookings: [],
+  currentMonthBookings: null,
+  upcomingBookings: [],
+  alertTimer: null
 };
 
 /* ==========================================================================
@@ -193,12 +163,31 @@ const AdminStorage = {
 
     if (provider === 'sheets' && sheetsWebAppUrl) {
       const monthKey = toMonthKey(state.viewYear, state.viewMonth);
-      const url = `${sheetsWebAppUrl}?action=admin_list&month=${encodeURIComponent(monthKey)}&pin=${encodeURIComponent(pinOrPassword)}`;
-      const res = await fetch(url);
+      const res = await fetch(sheetsWebAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'admin_list',
+          month: monthKey,
+          pin: pinOrPassword
+        })
+      });
       if (!res.ok) throw new Error('No se pudo conectar con Google Sheets.');
       const data = await res.json();
-      if (!data.ok && data.error === 'UNAUTHORIZED') {
-        throw new Error('PIN incorrecto. Verifica ADMIN_PIN en Google Apps Script.');
+      if (!data.ok) {
+        if (data.error === 'TOO_MANY_ATTEMPTS') {
+          throw new Error('Demasiados intentos fallidos. Espera 10 minutos antes de volver a intentar.');
+        }
+        if (data.error === 'ADMIN_PIN_NOT_CONFIGURED') {
+          throw new Error('Configura la propiedad ADMIN_PIN en Google Apps Script antes de iniciar sesión.');
+        }
+        if (data.error === 'UNAUTHORIZED') {
+          throw new Error('Clave o PIN incorrecto. Verifica ADMIN_PIN en Google Apps Script.');
+        }
+        throw new Error(data.error || 'No se pudo autenticar con Google Sheets.');
+      }
+      if (!Array.isArray(data.bookings)) {
+        throw new Error('Tu Google Apps Script en línea está desactualizado. Pega el nuevo google-apps-script.gs e impleméntalo como "Nueva versión".');
       }
       state.sessionPin = pinOrPassword;
       return true;
@@ -253,12 +242,26 @@ const AdminStorage = {
     }
 
     if (provider === 'sheets' && sheetsWebAppUrl) {
-      const url = `${sheetsWebAppUrl}?action=admin_list&month=${encodeURIComponent(monthKey)}&pin=${encodeURIComponent(state.sessionPin)}`;
-      const res = await fetch(url);
+      const res = await fetch(sheetsWebAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'admin_list',
+          month: monthKey,
+          pin: state.sessionPin
+        })
+      });
       if (!res.ok) throw new Error(`Error Google Sheets (${res.status})`);
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Error leyendo citas');
-      return (data.bookings || []).sort((a, b) =>
+      if (!data.ok) {
+        const err = new Error(data.error === 'UNAUTHORIZED' ? 'Sesión no autorizada. Vuelve a iniciar sesión.' : (data.error || 'Error leyendo citas'));
+        err.code = data.error;
+        throw err;
+      }
+      if (!Array.isArray(data.bookings)) {
+        throw new Error('Tu Google Apps Script en línea está desactualizado. Actualízalo con google-apps-script.gs e implementa una Nueva versión.');
+      }
+      return data.bookings.sort((a, b) =>
         a.date === b.date ? a.startMin - b.startMin : a.date.localeCompare(b.date)
       );
     }
@@ -286,7 +289,12 @@ const AdminStorage = {
         },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error('No se pudo actualizar en Supabase.');
+      if (!res.ok) {
+        if (res.status === 409) {
+          throw new Error('No se puede reactivar: ese horario ya fue reservado por otra clienta.');
+        }
+        throw new Error('No se pudo actualizar en Supabase.');
+      }
       return;
     }
 
@@ -302,8 +310,17 @@ const AdminStorage = {
           depositPaid: changes.depositPaid
         })
       });
+      if (!res.ok) throw new Error(`Error de red al actualizar (${res.status}).`);
       const data = await res.json();
-      if (!data.ok) throw new Error('No se pudo actualizar en Google Sheets.');
+      if (!data.ok) {
+        if (data.code === 'SLOT_TAKEN' || data.error === 'SLOT_TAKEN') {
+          throw new Error('No se puede reactivar: ese horario ya fue reservado por otra clienta.');
+        }
+        if (data.error === 'UNAUTHORIZED') {
+          throw new Error('Sesión vencida o PIN inválido. Vuelve a iniciar sesión.');
+        }
+        throw new Error('No se pudo actualizar en Google Sheets.');
+      }
       return;
     }
 
@@ -319,8 +336,12 @@ const AdminStorage = {
   async createManualBooking(booking) {
     const { provider, supabaseUrl, supabaseAnonKey, supabaseTable, sheetsWebAppUrl } = ADMIN_CONFIG.backend;
 
-    // Verificar solapamiento en el mismo día (incluyendo meses distintos en modo local)
-    const pool = provider === 'local' ? this.readLocalAll() : state.monthBookings;
+    // Verificar solapamiento en el mismo día (en modo remoto, solo si coincide con el mes cargado; el servidor siempre valida con bloqueo atómico)
+    const bookingMonth = String(booking.date || '').slice(0, 7);
+    const currentViewMonth = toMonthKey(state.viewYear, state.viewMonth);
+    const pool = provider === 'local'
+      ? this.readLocalAll()
+      : (bookingMonth === currentViewMonth ? state.monthBookings : []);
     const sameDayActive = pool.filter(
       (b) => b.date === booking.date && b.status !== 'cancelled'
     );
@@ -352,7 +373,7 @@ const AdminStorage = {
           time_label: booking.timeLabel,
           client_name: booking.name,
           client_phone: booking.phone,
-          client_email: booking.email || 'manual@dwesmerlybnails.netlify.app',
+          client_email: booking.email || `manual@${ADMIN_CONFIG.siteHost}`,
           notes: booking.notes || null,
           requires_deposit: booking.requiresDeposit,
           deposit_paid: Boolean(booking.depositPaid),
@@ -368,11 +389,22 @@ const AdminStorage = {
       const res = await fetch(sheetsWebAppUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(booking)
+        body: JSON.stringify({
+          action: 'admin_create',
+          pin: state.sessionPin,
+          ...booking
+        })
       });
+      if (!res.ok) throw new Error(`Error de red al guardar en Google Sheets (${res.status}).`);
       const data = await res.json();
       if (!data.ok) {
-        throw new Error(data.code === 'SLOT_TAKEN' ? 'Ese horario ya está ocupado.' : 'Error guardando en Google Sheets.');
+        if (data.code === 'SLOT_TAKEN' || data.error === 'SLOT_TAKEN') {
+          throw new Error('Ese horario ya está ocupado.');
+        }
+        if (data.error === 'UNAUTHORIZED') {
+          throw new Error('Sesión no autorizada. Vuelve a iniciar sesión.');
+        }
+        throw new Error('Error guardando en Google Sheets.');
       }
       return;
     }
@@ -405,6 +437,7 @@ const dom = {
 
   dashboard: document.getElementById('admin-dashboard'),
   sourceBannerText: document.getElementById('source-banner-text'),
+  loadError: document.getElementById('admin-load-error'),
   monthSummaryText: document.getElementById('admin-month-summary-text'),
 
   kpiToday: document.getElementById('kpi-today'),
@@ -446,6 +479,7 @@ const dom = {
   manualNotes: document.getElementById('manual-notes'),
   manualDepositPaid: document.getElementById('manual-deposit-paid'),
   manualError: document.getElementById('manual-error'),
+  btnSaveManual: document.getElementById('btn-save-manual'),
 
   pinForm: document.getElementById('pin-form'),
   newPinInput: document.getElementById('new-pin-input'),
@@ -495,8 +529,16 @@ function setupAuthUi() {
     dom.authHint.hidden = true;
     dom.btnChangePin.hidden = true;
   } else if (provider === 'sheets') {
-    dom.authHint.textContent = 'Usa el ADMIN_PIN configurado en tu Google Apps Script.';
+    dom.authPinLabel.textContent = 'Clave / PIN de acceso';
+    dom.authPin.setAttribute('inputmode', 'text');
+    dom.authPin.placeholder = 'Tu clave de acceso';
+    dom.authHint.textContent = 'Usa el ADMIN_PIN configurado en las Propiedades del script de Google Apps Script.';
+    dom.authHint.hidden = false;
     dom.btnChangePin.hidden = true;
+  } else {
+    dom.authPin.setAttribute('inputmode', 'numeric');
+    dom.authHint.innerHTML = 'PIN inicial local por defecto: <strong>2026</strong> (cámbialo al entrar).';
+    dom.authHint.hidden = false;
   }
 }
 
@@ -516,6 +558,9 @@ function logoutDashboard() {
   state.authenticated = false;
   state.sessionPin = '';
   state.supabaseAccessToken = '';
+  state.monthBookings = [];
+  state.currentMonthBookings = null;
+  state.upcomingBookings = [];
   if (state.alertTimer) {
     clearInterval(state.alertTimer);
     state.alertTimer = null;
@@ -525,6 +570,7 @@ function logoutDashboard() {
   dom.dashboard.hidden = true;
   dom.btnLogout.hidden = true;
   if (dom.adminNotifWrap) dom.adminNotifWrap.hidden = true;
+  if (dom.loadError) dom.loadError.hidden = true;
   dom.authSection.hidden = false;
   dom.authForm.reset();
   dom.authError.hidden = true;
@@ -541,22 +587,73 @@ function updateSourceBanner() {
       '<strong>Conectado a Supabase:</strong> Estás viendo la base de datos central en tiempo real.';
   } else {
     dom.sourceBannerText.innerHTML =
-      '<strong>Modo Local activo:</strong> Muestra las citas guardadas en este navegador/dispositivo. Para ver citas de todas las clientas desde cualquier celular, conecta <strong>Google Sheets</strong> o <strong>Supabase</strong> en <code>app.js</code> y <code>admin.js</code>.';
+      '<strong>Modo Local activo:</strong> Muestra las citas guardadas en este navegador/dispositivo. Para ver citas de todas las clientas desde cualquier celular, conecta <strong>Google Sheets</strong> o <strong>Supabase</strong> en <code>config.js</code>.';
   }
 }
 
 /* ==========================================================================
    CARGA Y RENDERIZADO DE AGENDA (MES Y DÍA)
    ========================================================================== */
+async function refreshUpcomingAlertsData() {
+  const today = getDominicanToday();
+  const currentYear = today.year;
+  const currentMonthIdx = today.month - 1;
+  const daysInCurrentMonth = new Date(currentYear, currentMonthIdx + 1, 0).getDate();
+  const isLastDayOfMonth = today.day === daysInCurrentMonth;
+
+  try {
+    const viewingCurrentMonth = state.viewYear === currentYear && state.viewMonth === currentMonthIdx;
+    const baseList = viewingCurrentMonth
+      ? state.monthBookings
+      : await AdminStorage.fetchMonthBookings(currentYear, currentMonthIdx);
+    state.currentMonthBookings = baseList;
+
+    if (isLastDayOfMonth) {
+      const nextMonthIdx = (currentMonthIdx + 1) % 12;
+      const nextYear = nextMonthIdx === 0 ? currentYear + 1 : currentYear;
+      const viewingNextMonth = state.viewYear === nextYear && state.viewMonth === nextMonthIdx;
+      const nextList = viewingNextMonth
+        ? state.monthBookings
+        : await AdminStorage.fetchMonthBookings(nextYear, nextMonthIdx);
+      state.upcomingBookings = [...baseList, ...nextList];
+    } else {
+      state.upcomingBookings = baseList;
+    }
+  } catch (err) {
+    console.warn('[Admin] No se pudieron actualizar las alertas próximas:', err);
+  }
+}
+
 async function loadMonthData() {
   dom.dayLoading.hidden = false;
+  if (dom.loadError) {
+    dom.loadError.hidden = true;
+    dom.loadError.textContent = '';
+  }
+
+  let loadedOk = false;
   try {
     state.monthBookings = await AdminStorage.fetchMonthBookings(state.viewYear, state.viewMonth);
+    loadedOk = true;
   } catch (err) {
     console.warn('[Admin] Error cargando citas:', err);
+    if (err && err.code === 'UNAUTHORIZED') {
+      logoutDashboard();
+      dom.authError.textContent = err.message || 'Sesión expirada. Vuelve a iniciar sesión.';
+      dom.authError.hidden = false;
+      return;
+    }
     state.monthBookings = [];
+    if (dom.loadError) {
+      dom.loadError.textContent = `No se pudieron cargar las citas (${err && err.message ? err.message : 'error de conexión'}). Pulsa "Actualizar" para reintentar.`;
+      dom.loadError.hidden = false;
+    }
   } finally {
     dom.dayLoading.hidden = true;
+  }
+
+  if (loadedOk) {
+    await refreshUpcomingAlertsData();
   }
 
   renderKpis();
@@ -569,7 +666,10 @@ async function loadMonthData() {
 function renderKpis() {
   const todayStr = getDominicanToday().dateStr;
   const activeMonth = state.monthBookings.filter((b) => b.status !== 'cancelled');
-  const todayActive = activeMonth.filter((b) => b.date === todayStr);
+  const todaySource = Array.isArray(state.currentMonthBookings)
+    ? state.currentMonthBookings
+    : state.monthBookings;
+  const todayActive = todaySource.filter((b) => b.status !== 'cancelled' && b.date === todayStr);
   const completedMonth = state.monthBookings.filter((b) => b.status === 'completed');
   const pendingDeposits = activeMonth.filter((b) => b.requiresDeposit && !b.depositPaid && b.status === 'confirmed');
 
@@ -748,21 +848,22 @@ function createAppointmentCard(b, showDate) {
 /* ==========================================================================
    EXPORTAR MES A EXCEL / CSV (UTF-8 CON BOM)
    ========================================================================== */
-function exportMonthCsv() {
-  if (state.monthBookings.length === 0) {
-    window.alert('No hay citas en este mes para exportar.');
-    return;
-  }
-
+function buildCsvContent(bookings) {
   const headers = [
     'Código', 'Fecha', 'Hora', 'Servicio', 'Duración (min)',
     'Clienta', 'Teléfono', 'Correo', 'Depósito 30%', 'Depósito Recibido',
     'Domingo Especial', 'Estado', 'Notas'
   ];
 
-  const csvCell = (val) => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+  const csvCell = (val) => {
+    let s = String(val == null ? '' : val);
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = "'" + s;
+    }
+    return `"${s.replace(/"/g, '""')}"`;
+  };
 
-  const rows = state.monthBookings.map((b) => [
+  const rows = bookings.map((b) => [
     b.code,
     b.date,
     b.timeLabel || formatTime12h(b.startMin),
@@ -779,7 +880,16 @@ function exportMonthCsv() {
   ].map(csvCell).join(','));
 
   const bom = '\uFEFF';
-  const content = bom + [headers.map(csvCell).join(','), ...rows].join('\r\n');
+  return bom + [headers.map(csvCell).join(','), ...rows].join('\r\n');
+}
+
+function exportMonthCsv() {
+  if (state.monthBookings.length === 0) {
+    window.alert('No hay citas en este mes para exportar.');
+    return;
+  }
+
+  const content = buildCsvContent(state.monthBookings);
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -794,16 +904,30 @@ function exportMonthCsv() {
 /* ==========================================================================
    MODAL CITA MANUAL Y MODALES GENERALES
    ========================================================================== */
+function updateManualTimeOptions() {
+  const service = SERVICES.find((s) => s.id === dom.manualService.value) || SERVICES[0];
+  const duration = service ? service.duration : 30;
+  const openMin = ADMIN_CONFIG.openHour * 60;
+  const closeMin = ADMIN_CONFIG.closeHour * 60;
+  const prevValue = dom.manualTime.value;
+
+  const timeOptions = [];
+  for (let m = openMin; m + duration <= closeMin; m += ADMIN_CONFIG.slotIntervalMinutes) {
+    timeOptions.push(`<option value="${m}">${formatTime12h(m)} – ${formatTime12h(m + duration)}</option>`);
+  }
+  dom.manualTime.innerHTML = timeOptions.join('');
+
+  if (prevValue && dom.manualTime.querySelector(`option[value="${prevValue}"]`)) {
+    dom.manualTime.value = prevValue;
+  }
+}
+
 function populateManualFormOptions() {
   dom.manualService.innerHTML = SERVICES.map(
     (s) => `<option value="${s.id}">${escapeHtml(s.name)} (${s.duration} min)</option>`
   ).join('');
 
-  const timeOptions = [];
-  for (let m = ADMIN_CONFIG.openHour * 60; m < ADMIN_CONFIG.closeHour * 60; m += ADMIN_CONFIG.slotIntervalMinutes) {
-    timeOptions.push(`<option value="${m}">${formatTime12h(m)}</option>`);
-  }
-  dom.manualTime.innerHTML = timeOptions.join('');
+  updateManualTimeOptions();
 }
 
 function openModal(id) {
@@ -824,6 +948,7 @@ function openNewManualModal() {
   dom.manualForm.reset();
   dom.manualError.hidden = true;
   dom.manualDate.value = state.selectedDate || getDominicanToday().dateStr;
+  updateManualTimeOptions();
   openModal('modal-new-booking');
 }
 
@@ -839,6 +964,12 @@ async function handleManualBookingSubmit(e) {
 
   if (!service || !dateStr || !name || !phone) {
     dom.manualError.textContent = 'Completa servicio, fecha, nombre y teléfono.';
+    dom.manualError.hidden = false;
+    return;
+  }
+
+  if (startMin + service.duration > ADMIN_CONFIG.closeHour * 60) {
+    dom.manualError.textContent = 'La duración del servicio excede la hora de cierre (7:00 PM). Elige una hora más temprana.';
     dom.manualError.hidden = false;
     return;
   }
@@ -862,6 +993,7 @@ async function handleManualBookingSubmit(e) {
     createdAt: new Date().toISOString()
   };
 
+  if (dom.btnSaveManual) dom.btnSaveManual.disabled = true;
   try {
     await AdminStorage.createManualBooking(booking);
     // Mover calendario al mes/día recién agendado si era otro
@@ -874,6 +1006,8 @@ async function handleManualBookingSubmit(e) {
   } catch (err) {
     dom.manualError.textContent = err.message || 'No se pudo guardar la cita.';
     dom.manualError.hidden = false;
+  } finally {
+    if (dom.btnSaveManual) dom.btnSaveManual.disabled = false;
   }
 }
 
@@ -969,6 +1103,7 @@ function initEvents() {
     openModal('modal-pin');
   });
 
+  dom.manualService.addEventListener('change', updateManualTimeOptions);
   dom.manualForm.addEventListener('submit', handleManualBookingSubmit);
 
   dom.pinForm.addEventListener('submit', (e) => {
@@ -1066,7 +1201,8 @@ function formatCountdownSpanish(mins) {
 }
 
 function getUpcomingAdminAlerts() {
-  return state.monthBookings
+  const source = state.upcomingBookings.length > 0 ? state.upcomingBookings : state.monthBookings;
+  return source
     .filter((b) => b.status === 'confirmed')
     .map((b) => ({ booking: b, minsLeft: getMinutesUntilAppointment(b) }))
     .filter((item) => item.minsLeft !== null && item.minsLeft >= -item.booking.duration && item.minsLeft <= 1440)
@@ -1122,10 +1258,18 @@ function renderAdminUpcomingAlerts() {
     const jumpBtn = card.querySelector('[data-jump-date]');
     if (jumpBtn) {
       jumpBtn.addEventListener('click', () => {
+        const [jy, jm] = String(b.date || '').split('-').map(Number);
+        const needsMonthSwitch = jy && jm && (state.viewYear !== jy || state.viewMonth !== jm - 1);
         state.selectedDate = b.date;
-        renderMonthCalendar();
-        renderSelectedDay();
         setAdminNotifDropdown(false);
+        if (needsMonthSwitch) {
+          state.viewYear = jy;
+          state.viewMonth = jm - 1;
+          loadMonthData();
+        } else {
+          renderMonthCalendar();
+          renderSelectedDay();
+        }
       });
     }
 

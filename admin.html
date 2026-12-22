@@ -112,12 +112,12 @@
       <form id="auth-form" class="booking-form auth-form" novalidate>
         <div id="auth-email-group" class="form-group" hidden>
           <label for="auth-email" class="form-label">Correo de administradora (Supabase)</label>
-          <input type="email" id="auth-email" class="form-input" autocomplete="username" placeholder="admin@wesmerlynnails.com">
+          <input type="email" id="auth-email" class="form-input" autocomplete="username" placeholder="pbelkisbetania@gmail.com">
         </div>
 
         <div class="form-group">
           <label for="auth-pin" id="auth-pin-label" class="form-label">PIN de acceso</label>
-          <input type="password" id="auth-pin" class="form-input auth-pin-input" inputmode="numeric" autocomplete="current-password" placeholder="••••" required>
+          <input type="password" id="auth-pin" class="form-input auth-pin-input" autocomplete="current-password" placeholder="••••" required>
         </div>
 
         <div id="auth-error" class="alert alert-danger" role="alert" hidden></div>
@@ -125,9 +125,7 @@
         <button type="submit" id="btn-auth-submit" class="btn btn-primary btn-lg">Entrar a la agenda</button>
       </form>
 
-      <p id="auth-hint" class="muted-text small-text auth-hint">
-        PIN inicial por defecto: <strong>2026</strong> (puedes cambiarlo al entrar).
-      </p>
+      <p id="auth-hint" class="muted-text small-text auth-hint" hidden></p>
     </section>
 
     <!-- Panel Principal -->
@@ -139,6 +137,8 @@
         </svg>
         <div id="source-banner-text"></div>
       </div>
+
+      <div id="admin-load-error" class="alert alert-danger" role="alert" hidden></div>
 
       <!-- Barra de acciones rápidas -->
       <div class="admin-toolbar">
@@ -342,6 +342,7 @@
     </div>
   </div>
 
+  <script src="/config.js" defer></script>
   <script src="/admin.js" defer></script>
 </body>
 </html>

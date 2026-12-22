@@ -1,0 +1,8 @@
+# Normalizar saltos de línea en todos los sistemas (evita avisos LF/CRLF en Windows)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary

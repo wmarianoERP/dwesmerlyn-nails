@@ -2285,6 +2285,13 @@ a {
   text-align: center;
 }
 
+.section-subtitle {
+  margin: 0.55rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
 .auth-icon {
   width: 52px;
   height: 52px;

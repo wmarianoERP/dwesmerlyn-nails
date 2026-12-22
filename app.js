@@ -1,174 +1,10 @@
 'use strict';
 
 /* ==========================================================================
-   CONFIGURACIÓN DE PRODUCCIÓN — D` Wesmerlyn Nails
-   Edita los valores abajo cuando actives Supabase, Google Sheets o Analítica.
+   CONFIGURACIÓN Y CATÁLOGO COMPARTIDOS (cargados desde /config.js)
    ========================================================================== */
-const APP_CONFIG = {
-  salonName: 'D` Wesmerlyn Nails',
-  whatsappNumber: '18495947066', // Temporal (anterior: 18495029986)
-  timezone: 'America/Santo_Domingo',
-
-  // Horario regular: Lunes a sábado, 9:00 AM a 7:00 PM
-  openHour: 9,
-  closeHour: 19,
-  // Horario tentativo para solicitudes especiales de domingo
-  sundayOpenHour: 10,
-  sundayCloseHour: 16,
-  slotIntervalMinutes: 30,
-  bookingHorizonDays: 60,
-  depositThresholdMinutes: 60, // > 60 min requiere depósito del 30%
-
-  // Backend de citas para evitar horarios ocupados:
-  // 'local'    -> Funciona de inmediato en el navegador (ideal para pruebas)
-  // 'supabase' -> Conecta con Supabase REST API (ver supabase-schema.sql)
-  // 'sheets'   -> Conecta con Google Sheets + Calendar (ver google-apps-script.gs)
-  backend: {
-    provider: 'sheets',
-    supabaseUrl: '',       // Ej: 'https://tuproyecto.supabase.co'
-    supabaseAnonKey: '',   // Tu clave pública anon de Supabase
-    supabaseTable: 'appointments',
-    sheetsWebAppUrl: 'https://script.google.com/macros/s/AKfycbwWVKHtCgmT5OH1mpDo5I2ayuOaZt9blxWed2_jB-MmM7VuoR4Tv9RgL2NPNzUz4Z5Iug/exec'
-  },
-
-  // Analítica (dejar vacío hasta activar en producción)
-  analytics: {
-    ga4MeasurementId: '',  // Ej: 'G-XXXXXXXXXX'
-    plausibleDomain: ''    // Ej: 'dwesmerlybnails.netlify.app'
-  }
-};
-
-/* ==========================================================================
-   CATÁLOGO OFICIAL DE SERVICIOS (14 servicios y duraciones en minutos)
-   ========================================================================== */
-const SERVICES = [
-  {
-    id: 'acrilicas-completas',
-    name: 'Uñas acrílicas completas',
-    duration: 150,
-    category: 'acrilicas',
-    categoryLabel: 'Uñas acrílicas y gel',
-    description: 'Extensión y esculpido acrílico a medida con forma definida y sellado de alta duración.',
-    image: '/images/svc-acrilicas.jpg'
-  },
-  {
-    id: 'retoque-acrilico',
-    name: 'Retoque acrílico',
-    duration: 90,
-    category: 'acrilicas',
-    categoryLabel: 'Uñas acrílicas y gel',
-    description: 'Mantenimiento de crecimiento, nivelación de estructura y renovación del acabado.',
-    image: '/images/gallery-linen-hands.jpg'
-  },
-  {
-    id: 'unas-gel',
-    name: 'Uñas en gel',
-    duration: 90,
-    category: 'acrilicas',
-    categoryLabel: 'Uñas acrílicas y gel',
-    description: 'Construcción ligera con brillo vítreo y apariencia natural para tus manos.',
-    image: '/images/hero-editorial.jpg'
-  },
-  {
-    id: 'polygel',
-    name: 'Polygel',
-    duration: 120,
-    category: 'acrilicas',
-    categoryLabel: 'Uñas acrílicas y gel',
-    description: 'Técnica híbrida resistente y liviana que combina flexibilidad con acabado impecable.',
-    image: '/images/svc-acrilicas.jpg'
-  },
-  {
-    id: 'manicure-clasico',
-    name: 'Manicure clásico',
-    duration: 45,
-    category: 'manicure',
-    categoryLabel: 'Manicure y pedicure',
-    description: 'Limpieza cuidadosa de cutícula, limado armónico, hidratación y esmaltado tradicional.',
-    image: '/images/svc-manicure.jpg'
-  },
-  {
-    id: 'manicure-spa',
-    name: 'Manicure spa',
-    duration: 60,
-    category: 'manicure',
-    categoryLabel: 'Manicure y pedicure',
-    description: 'Manicure completo con exfoliación delicada, mascarilla nutritiva y masaje relajante.',
-    image: '/images/svc-manicure.jpg'
-  },
-  {
-    id: 'pedicure-clasico',
-    name: 'Pedicure clásico',
-    duration: 60,
-    category: 'manicure',
-    categoryLabel: 'Manicure y pedicure',
-    description: 'Cuidado estético de pies, corte técnico, limpieza de cutícula e hidratación profunda.',
-    image: '/images/svc-pedicure.jpg'
-  },
-  {
-    id: 'pedicure-spa',
-    name: 'Pedicure spa',
-    duration: 75,
-    category: 'manicure',
-    categoryLabel: 'Manicure y pedicure',
-    description: 'Ritual renovador de bienestar con exfoliación botánica, hidratación intensiva y descanso.',
-    image: '/images/gallery-spa-ritual.jpg'
-  },
-  {
-    id: 'decoracion-nail-art',
-    name: 'Decoración nail art',
-    duration: 45,
-    category: 'arte',
-    categoryLabel: 'Nail Art y diseños especiales',
-    description: 'Trazos delicados a mano alzada, francesa moderna y acentos artísticos a tu gusto.',
-    image: '/images/svc-nailart.jpg'
-  },
-  {
-    id: 'diseno-personalizado',
-    name: 'Diseño personalizado',
-    duration: 60,
-    category: 'arte',
-    categoryLabel: 'Nail Art y diseños especiales',
-    description: 'Propuesta creativa creada especialmente según tu referencia, ocasión y paleta de color.',
-    image: '/images/svc-nailart.jpg'
-  },
-  {
-    id: 'piedras-cristales',
-    name: 'Piedras y cristales',
-    duration: 30,
-    category: 'arte',
-    categoryLabel: 'Nail Art y diseños especiales',
-    description: 'Aplicación precisa de cristales y acentos luminosos con fijación segura y elegante.',
-    image: '/images/hero-editorial.jpg'
-  },
-  {
-    id: 'reparacion-unas',
-    name: 'Reparación de uñas',
-    duration: 30,
-    category: 'tratamientos',
-    categoryLabel: 'Tratamientos y adicionales',
-    description: 'Reconstrucción puntual de uñas quebradas o desprendidas devolviendo uniformidad.',
-    image: '/images/svc-tratamientos.jpg'
-  },
-  {
-    id: 'retiro-acrilico',
-    name: 'Retiro de acrílico',
-    duration: 45,
-    category: 'tratamientos',
-    categoryLabel: 'Tratamientos y adicionales',
-    description: 'Remoción segura y respetuosa del producto para proteger la salud de tu uña natural.',
-    image: '/images/svc-tratamientos.jpg'
-  },
-  {
-    id: 'esmaltado-semipermanente',
-    name: 'Esmaltado semipermanente',
-    duration: 45,
-    category: 'manicure',
-    categoryLabel: 'Manicure y pedicure',
-    description: 'Color de larga duración y brillo uniforme curado en lámpara sobre tu uña natural.',
-    image: '/images/svc-nailart.jpg'
-  }
-];
+const APP_CONFIG = window.DW_CONFIG;
+const SERVICES = window.DW_SERVICES;
 
 /* ==========================================================================
    ESTADO GLOBAL DE LA APLICACIÓN
@@ -403,6 +239,16 @@ const BookingStorage = {
 
   async createBooking(booking) {
     const { provider, supabaseUrl, supabaseAnonKey, supabaseTable, sheetsWebAppUrl } = APP_CONFIG.backend;
+    const isRemoteConfigured =
+      (provider === 'supabase' && Boolean(supabaseUrl && supabaseAnonKey)) ||
+      (provider === 'sheets' && Boolean(sheetsWebAppUrl));
+
+    // Si hay backend online configurado, no confirmar una falsa reserva sin conexión
+    if (isRemoteConfigured && !navigator.onLine) {
+      const offlineError = new Error('OFFLINE_REMOTE_REQUIRED');
+      offlineError.code = 'OFFLINE_REMOTE_REQUIRED';
+      throw offlineError;
+    }
 
     // 1. Verificar nuevamente disponibilidad antes de guardar (evita doble reserva)
     const { bookings } = await this.getBookingsForDate(booking.date);
@@ -460,11 +306,19 @@ const BookingStorage = {
         body: JSON.stringify(booking)
       });
       if (!res.ok) throw new Error(`No se pudo registrar en Google Sheets (${res.status})`);
-      const json = await res.json().catch(() => ({ ok: true }));
-      if (json.code === 'SLOT_TAKEN') {
+      const json = await res.json().catch(() => ({ ok: false, error: 'INVALID_RESPONSE' }));
+      if (json.code === 'SLOT_TAKEN' || json.error === 'SLOT_TAKEN') {
         const conflictError = new Error('SLOT_TAKEN');
         conflictError.code = 'SLOT_TAKEN';
         throw conflictError;
+      }
+      if (json.ok === false) {
+        const serverErr = new Error(json.error || 'No se pudo registrar la cita en Google Sheets.');
+        serverErr.code = json.error || 'SERVER_ERROR';
+        throw serverErr;
+      }
+      if (json.code && typeof json.code === 'string') {
+        booking.code = json.code;
       }
       syncedRemote = true;
     }
@@ -517,6 +371,7 @@ const dom = {
   slotsStatusBadge: document.getElementById('slots-status-badge'),
   sundayNotice: document.getElementById('sunday-notice'),
   btnSundayWa: document.getElementById('btn-sunday-wa'),
+  slotsSyncWarning: document.getElementById('slots-sync-warning'),
   slotsLoading: document.getElementById('slots-loading'),
   slotsGrid: document.getElementById('slots-grid'),
   slotsEmpty: document.getElementById('slots-empty'),
@@ -555,6 +410,7 @@ const dom = {
   btnNewBooking: document.getElementById('btn-new-booking'),
 
   footerWhatsappLink: document.getElementById('footer-whatsapp-link'),
+  btnOpenChangeFooter: document.getElementById('btn-open-change-footer'),
   btnOpenPrivacy: document.getElementById('btn-open-privacy'),
   btnOpenPrivacyInline: document.getElementById('btn-open-privacy-inline'),
   btnOpenIosGuide: document.getElementById('btn-open-ios-guide'),
@@ -821,10 +677,10 @@ function initCatalogTabs() {
 }
 
 function initCategoryFilters() {
-  document.querySelectorAll('.filter-pill').forEach((pill) => {
+  document.querySelectorAll('[data-category]').forEach((pill) => {
     pill.addEventListener('click', () => {
       state.activeCategory = pill.dataset.category;
-      document.querySelectorAll('.filter-pill').forEach((p) => {
+      document.querySelectorAll('[data-category]').forEach((p) => {
         const active = p === pill;
         p.classList.toggle('is-active', active);
         p.setAttribute('aria-selected', String(active));
@@ -935,13 +791,17 @@ async function loadSlotsForSelectedDate() {
   }
 
   dom.slotsLoading.hidden = false;
+  if (dom.slotsSyncWarning) dom.slotsSyncWarning.hidden = true;
   dom.slotsGrid.innerHTML = '';
   dom.slotsEmpty.hidden = true;
   dom.slotsStatusBadge.textContent = '';
 
-  const { bookings } = await BookingStorage.getBookingsForDate(state.selectedDate);
+  const { bookings, source } = await BookingStorage.getBookingsForDate(state.selectedDate);
 
   dom.slotsLoading.hidden = true;
+  if (dom.slotsSyncWarning) {
+    dom.slotsSyncWarning.hidden = !(source === 'local-fallback' || source === 'offline-cache');
+  }
 
   const duration = state.selectedService.duration;
   const openMin = (isSun ? APP_CONFIG.sundayOpenHour : APP_CONFIG.openHour) * 60;
@@ -1145,6 +1005,15 @@ async function handleBookingSubmit(event) {
     if (err && err.code === 'SLOT_TAKEN') {
       dom.formGlobalError.textContent =
         'Ese horario acaba de ser reservado por otra clienta. Por favor regresa al paso anterior y elige otra hora.';
+    } else if (err && err.code === 'OFFLINE_REMOTE_REQUIRED') {
+      dom.formGlobalError.textContent =
+        'No tienes conexión a internet en este momento. Para bloquear tu horario en nuestra agenda online, reconéctate e intenta de nuevo o escríbenos por WhatsApp.';
+    } else if (err && (err.code === 'PAST_DATE' || err.code === 'PAST_TIME')) {
+      dom.formGlobalError.textContent =
+        'El horario elegido ya pasó. Por favor regresa al paso anterior y selecciona una fecha u hora disponible.';
+    } else if (err && err.code === 'TOO_MANY_REQUESTS') {
+      dom.formGlobalError.textContent =
+        'Recibimos muchas solicitudes en este momento. Espera unos minutos o escríbenos directamente por WhatsApp.';
     } else {
       dom.formGlobalError.textContent =
         'Ocurrió un problema al guardar tu cita. Verifica tu conexión o intenta de nuevo.';
@@ -1170,7 +1039,7 @@ function buildWhatsAppUrl(text) {
 function buildBookingChangeUrl(code) {
   const base = window.location.origin && window.location.origin !== 'null'
     ? window.location.origin
-    : 'https://dwesmerlybnails.netlify.app';
+    : APP_CONFIG.siteUrl;
   return `${base}/?cita=${encodeURIComponent(code)}`;
 }
 
@@ -1238,12 +1107,12 @@ function downloadBookingIcs() {
     'PRODID:-//D Wesmerlyn Nails//PWA Reservas//ES',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    `UID:${b.code}@dwesmerlybnails.netlify.app`,
+    `UID:${b.code}@${APP_CONFIG.siteHost}`,
     `DTSTAMP:${dtStamp}`,
     `DTSTART;TZID=America/Santo_Domingo:${startDatePart}T${startTimePart}`,
     `DTEND;TZID=America/Santo_Domingo:${startDatePart}T${endTimePart}`,
     `SUMMARY:Cita en D\` Wesmerlyn Nails - ${b.serviceName}`,
-    `DESCRIPTION:Código: ${b.code}\\nServicio: ${b.serviceName} (${b.duration} min)\\nTolerancia: 15 min. Cancelaciones o cambios con 12h de anticipación.\\nSolicitar cambio: ${changeUrl}\\nWhatsApp: +1 849-594-7066`,
+    `DESCRIPTION:Código: ${b.code}\\nServicio: ${b.serviceName} (${b.duration} min)\\nTolerancia: 15 min. Cancelaciones o cambios con 12h de anticipación.\\nSolicitar cambio: ${changeUrl}\\nWhatsApp: ${APP_CONFIG.whatsappInternational}`,
     `URL:${changeUrl}`,
     'LOCATION:D` Wesmerlyn Nails, Santo Domingo, República Dominicana',
     'BEGIN:VALARM',
@@ -1304,6 +1173,9 @@ function closeModal(modalId) {
   if (!modal) return;
   modal.hidden = true;
   document.body.style.overflow = '';
+  if (modalId === 'modal-lightbox' && dom.lightboxImage) {
+    dom.lightboxImage.removeAttribute('src');
+  }
   if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === 'function') {
     state.lastFocusedElement.focus();
   }
@@ -1732,6 +1604,12 @@ function initBookingChangeModal() {
     });
   }
 
+  if (dom.btnOpenChangeFooter) {
+    dom.btnOpenChangeFooter.addEventListener('click', () => {
+      openChangeBookingModal('');
+    });
+  }
+
   dom.changeCode.addEventListener('input', () => {
     updateChangeLookup(dom.changeCode.value);
   });
@@ -1786,8 +1664,15 @@ function initBookingChangeModal() {
     if (type === 'reprogramar') {
       const newDate = dom.changeNewDate.value;
       const newTime = dom.changeNewTime.value;
+      const todayDO = getDominicanNow().dateStr;
       if (!newDate) {
         dom.changeFormError.textContent = 'Selecciona la nueva fecha deseada.';
+        dom.changeFormError.hidden = false;
+        dom.changeNewDate.focus();
+        return;
+      }
+      if (newDate < todayDO) {
+        dom.changeFormError.textContent = 'La nueva fecha no puede ser anterior al día de hoy.';
         dom.changeFormError.hidden = false;
         dom.changeNewDate.focus();
         return;
