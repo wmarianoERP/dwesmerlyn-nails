@@ -728,10 +728,13 @@ test('Integridad del proyecto: HTML/DOM, assets, SW, JSON y cero residuos', () =
   const installBlock = swTxt.match(/addEventListener\('install'[\s\S]*?\}\);/);
   assert.ok(installBlock && !installBlock[0].includes('skipWaiting'), 'SW no debe llamar skipWaiting en install');
 
-  // HTML higiene: lightbox sin src="" vacío y acceso directo a cambiar/cancelar cita en footer
+  // HTML higiene: lightbox sin src="" vacío, botón en footer y config.js versionado (evita caché vieja en SW)
   const indexHtml = readProjectFile('index.html');
+  const adminHtml = readProjectFile('admin.html');
   assert.equal(/id="lightbox-image"[^>]*src=""/.test(indexHtml), false, 'lightbox-image no debe tener src="" vacío');
   assert.ok(indexHtml.includes('id="btn-open-change-footer"'), 'Footer debe incluir botón para modificar/cancelar cita');
+  assert.ok(indexHtml.includes('/config.js?v='), 'index.html debe cargar config.js versionado');
+  assert.ok(adminHtml.includes('/config.js?v='), 'admin.html debe cargar config.js versionado');
 
   // Cero residuos del dominio con typo o teléfono temporal
   const files = [

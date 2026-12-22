@@ -9,12 +9,15 @@
    - Versionado de caché y limpieza automática de cachés antiguas
    ========================================================================== */
 
-const CACHE_VERSION = 'v2.3.4';
+const CACHE_VERSION = 'v2.3.5';
 const STATIC_CACHE = `wesmerlyn-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `wesmerlyn-runtime-${CACHE_VERSION}`;
 
+const NETWORK_FIRST_PATHS = new Set([
+  '/config.js'
+]);
+
 const STALE_WHILE_REVALIDATE_PATHS = new Set([
-  '/config.js',
   '/app.js',
   '/styles.css',
   '/manifest.webmanifest'
@@ -91,19 +94,40 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Shell mutable (config.js, app.js, styles.css, manifest) -> Stale-While-Revalidate
+  // 2. Configuración central (config.js) -> Network-First para reflejar cambios de backend al instante
+  if (NETWORK_FIRST_PATHS.has(url.pathname)) {
+    event.respondWith(networkFirstAsset(request));
+    return;
+  }
+
+  // 3. Shell mutable (app.js, styles.css, manifest) -> Stale-While-Revalidate
   if (STALE_WHILE_REVALIDATE_PATHS.has(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request));
     return;
   }
 
-  // 3. Activos estáticos inmutables (íconos, imágenes) -> Cache-First
+  // 4. Activos estáticos inmutables (íconos, imágenes) -> Cache-First
   event.respondWith(cacheFirstStatic(request));
 });
 
+async function networkFirstAsset(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  try {
+    const networkResponse = await fetch(request);
+    if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+      cache.put(request, networkResponse.clone());
+    }
+    return networkResponse;
+  } catch (_) {
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    return new Response('', { status: 503, statusText: 'Offline' });
+  }
+}
+
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreSearch: true });
 
   const networkPromise = fetch(request)
     .then((networkResponse) => {
