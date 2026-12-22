@@ -886,7 +886,7 @@ function validateForm() {
 
   // 1. Nombre
   const nameVal = dom.inputName.value.trim();
-  const nameRegex = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü' -]{2,80}$/;
+  const nameRegex = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü'. -]{2,80}$/;
   if (nameVal.length < 2) {
     setFieldError(dom.inputName, dom.errorName, 'Ingresa tu nombre completo (mínimo 2 caracteres).');
     valid = false;
@@ -1011,12 +1011,16 @@ async function handleBookingSubmit(event) {
     } else if (err && (err.code === 'PAST_DATE' || err.code === 'PAST_TIME')) {
       dom.formGlobalError.textContent =
         'El horario elegido ya pasó. Por favor regresa al paso anterior y selecciona una fecha u hora disponible.';
+    } else if (err && err.code === 'OUT_OF_BUSINESS_HOURS') {
+      dom.formGlobalError.textContent =
+        'El horario elegido queda fuera del horario de atención del estudio. Regresa al paso anterior y elige otra hora.';
     } else if (err && err.code === 'TOO_MANY_REQUESTS') {
       dom.formGlobalError.textContent =
         'Recibimos muchas solicitudes en este momento. Espera unos minutos o escríbenos directamente por WhatsApp.';
     } else {
+      const detail = err && (err.code || err.message) ? ` (${err.code || err.message})` : '';
       dom.formGlobalError.textContent =
-        'Ocurrió un problema al guardar tu cita. Verifica tu conexión o intenta de nuevo.';
+        `Ocurrió un problema al guardar tu cita${detail}. Verifica tu conexión o intenta de nuevo.`;
     }
     dom.formGlobalError.hidden = false;
   } finally {

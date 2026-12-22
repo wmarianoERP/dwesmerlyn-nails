@@ -207,6 +207,7 @@ function loadAppsScriptHarness(configuredPin = 'ClaveFuerte#2026', remainingEmai
   };
 
   const ctx = vm.createContext({
+    console,
     Date,
     Math,
     Number,
@@ -345,7 +346,10 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
 
   assert.equal(createRes.ok, true);
   assert.equal(createRes.code, 'DW-A1B2');
+  assert.equal(createRes.calendarCreated, true);
+  assert.equal(createRes.emailSent, true);
   assert.equal(rows.length, 2);
+  assert.equal(rows[1][1], `'${mondayDate}`, 'Fecha guardada como texto para evitar desfase de zona horaria en Sheets');
   assert.equal(rows[1][6], '\'=HYPERLINK("http://evil")', 'Formula injection neutralizada en nombre');
   assert.equal(rows[1][9], "'+1+1", 'Formula injection neutralizada en notas');
   assert.equal(rows[1][10], 'Sí', 'Duración 90 min requiere depósito');

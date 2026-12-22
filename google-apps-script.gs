@@ -258,7 +258,10 @@ function hasOverlapInRows(rows, dateStr, reqStart, reqDuration, ignoreRowIndex) 
 function createCalendarEventForBooking(booking) {
   try {
     const cal = CalendarApp.getCalendarById(CALENDAR_ID);
-    if (!cal) return '';
+    if (!cal) {
+      console.error('[Wesmerlyn] Calendario no encontrado:', CALENDAR_ID);
+      return '';
+    }
     const startDate = buildDominicanDate(booking.date, booking.startMin);
     const endDate = new Date(startDate.getTime() + booking.duration * 60000);
     const ev = cal.createEvent(
@@ -274,7 +277,8 @@ function createCalendarEventForBooking(booking) {
     ev.addPopupReminder(1440); // 24 horas antes
     ev.addPopupReminder(60);   // 1 hora antes
     return ev.getId();
-  } catch (_) {
+  } catch (err) {
+    console.error('[Wesmerlyn] Error creando evento en Calendar:', err && err.message ? err.message : err);
     return '';
   }
 }
@@ -304,7 +308,8 @@ function normalizePhoneDigitsForWa(raw) {
  * Fallos de cuota o permisos nunca interrumpen el guardado de la cita.
  */
 function sendBookingEmails(booking) {
-  if (!SEND_EMAIL_NOTIFICATIONS || typeof MailApp === 'undefined') return;
+  const result = { ownerSent: false, clientSent: false };
+  if (!SEND_EMAIL_NOTIFICATIONS || typeof MailApp === 'undefined') return result;
 
   const changeUrl = `${SITE_URL}/?cita=${encodeURIComponent(booking.code)}`;
   const adminUrl = `${SITE_URL}/admin.html`;
@@ -338,7 +343,10 @@ function sendBookingEmails(booking) {
         name: SALON_NAME,
         replyTo: isValidEmailAddress(booking.email) ? booking.email : SALON_EMAIL
       });
-    } catch (_) {}
+      result.ownerSent = true;
+    } catch (err) {
+      console.error('[Wesmerlyn] Error enviando correo al salón:', err && err.message ? err.message : err);
+    }
   }
 
   // 2. Confirmación automática para la clienta (protegiendo cuota diaria de Gmail para el salón)
@@ -385,8 +393,48 @@ function sendBookingEmails(booking) {
         name: SALON_NAME,
         replyTo: SALON_EMAIL
       });
-    } catch (_) {}
+      result.clientSent = true;
+    } catch (err) {
+      console.error('[Wesmerlyn] Error enviando correo a la clienta:', err && err.message ? err.message : err);
+    }
   }
+
+  return result;
+}
+
+/**
+ * Ejecuta esta función manualmente desde el editor de Apps Script (botón ▶ Ejecutar)
+ * para autorizar permisos de Sheets + Calendar + MailApp, verificar ADMIN_PIN
+ * y enviar un correo de prueba a SALON_EMAIL.
+ */
+function probarPermisosYCorreo() {
+  const sheet = getOrCreateSheet();
+  const cal = CalendarApp.getCalendarById(CALENDAR_ID);
+  const propPin = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
+  const effectivePin = getConfiguredAdminPin();
+  const quota = typeof MailApp.getRemainingDailyQuota === 'function' ? MailApp.getRemainingDailyQuota() : 'N/D';
+
+  console.log('[Diagnóstico] Hoja activa:', sheet.getName(), '| Filas:', sheet.getLastRow());
+  console.log('[Diagnóstico] Calendario:', cal ? cal.getName() : 'NO ENCONTRADO');
+  console.log('[Diagnóstico] ADMIN_PIN en Propiedades del script:', propPin ? `CONFIGURADO (${String(propPin).trim().length} caracteres)` : 'NO CONFIGURADO');
+  console.log('[Diagnóstico] PIN efectivo listo:', effectivePin && effectivePin !== 'CAMBIAR_PIN_SEGURO' ? 'SÍ' : 'NO');
+  console.log('[Diagnóstico] Cuota restante de MailApp hoy:', quota);
+
+  MailApp.sendEmail({
+    to: SALON_EMAIL,
+    subject: `Prueba de notificaciones — ${SALON_NAME}`,
+    body: `Hola,\n\nSi recibes este correo, los permisos de Google Sheets, Google Calendar y Gmail (MailApp) están activos correctamente para ${SALON_NAME}.\n\nPanel de Agenda: ${SITE_URL}/admin.html`,
+    name: SALON_NAME
+  });
+  console.log('[Diagnóstico] Correo de prueba enviado a:', SALON_EMAIL);
+}
+
+/**
+ * Ejecuta esta función manualmente si el acceso admin se bloqueó tras 5 intentos fallidos.
+ */
+function reiniciarBloqueoAdmin() {
+  CacheService.getScriptCache().remove('admin_auth_failed_attempts');
+  console.log('[Diagnóstico] Contador de intentos fallidos reiniciado.');
 }
 
 /**
@@ -610,7 +658,7 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
 
   sheet.appendRow([
     uniqueCode,
-    dateStr,
+    "'" + dateStr,
     reqStart,
     reqDuration,
     timeLabel,
@@ -627,9 +675,14 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
     calendarEventId
   ]);
 
-  sendBookingEmails(cleanBooking);
+  const emailStatus = sendBookingEmails(cleanBooking);
 
-  return jsonOut({ ok: true, code: cleanBooking.code });
+  return jsonOut({
+    ok: true,
+    code: cleanBooking.code,
+    calendarCreated: Boolean(calendarEventId),
+    emailSent: Boolean(emailStatus && emailStatus.ownerSent)
+  });
 }
 
 function doPost(e) {
