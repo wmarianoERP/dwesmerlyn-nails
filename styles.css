@@ -2402,11 +2402,107 @@ a {
 }
 
 .bank-account-fallback {
-  padding: 0.85rem 0.95rem;
+  padding: 0.9rem 1rem;
   background: var(--surface);
   border: 1px dashed var(--border-strong);
   font-size: 0.85rem;
   color: var(--text);
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+}
+
+.bank-account-fallback p {
+  margin: 0;
+}
+
+/* Bloque obligatorio de comprobante de abono en Paso 3 */
+.deposit-gate-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--warning-border);
+  border-top: 3px solid var(--champagne);
+  padding: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.deposit-gate-box__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.deposit-gate-box__eyebrow {
+  margin: 0 0 0.2rem;
+}
+
+.deposit-gate-box__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 1.2rem;
+  color: var(--text);
+}
+
+.deposit-gate-box__desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.proof-upload-box {
+  padding: 0.85rem 0.95rem;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.proof-file-input {
+  width: 100%;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.proof-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--champagne);
+}
+
+.proof-preview__img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.proof-preview__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.proof-preview__info strong {
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.appt-proof-line {
+  margin: 0.3rem 0 0;
+  font-size: 0.84rem;
+  color: var(--accent);
 }
 
 .deposit-pay-box__policy {
@@ -3049,6 +3145,12 @@ a {
   gap: 0.65rem;
 }
 
+.appt-card--pending_deposit {
+  border-left-color: #B97A1F;
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+
 .appt-card--completed {
   border-left-color: var(--wa);
 }
@@ -3088,6 +3190,12 @@ a {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.status-pill--pending_deposit {
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
 }
 
 .status-pill--confirmed {

@@ -24,7 +24,10 @@ const state = {
   bookingStartedTracked: false,
   confirmedBooking: null,
   deferredPrompt: null,
-  lastFocusedElement: null
+  lastFocusedElement: null,
+  proofDataUrl: '',
+  proofFileName: '',
+  proofMimeType: ''
 };
 
 /* ==========================================================================
@@ -175,6 +178,74 @@ function getConfiguredBankAccounts() {
   return list.filter((acc) => {
     const num = String((acc && acc.accountNumber) || '').trim();
     return num.length >= 4 && !/^CONFIGURAR/i.test(num);
+  });
+}
+
+function isProofRequiredForService(service) {
+  const dep = calculateDepositInfo(service);
+  return dep.required && Boolean(APP_CONFIG.deposit && APP_CONFIG.deposit.requireProofBeforeBooking);
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareProofUpload(file) {
+  const maxMB = Number((APP_CONFIG.deposit && APP_CONFIG.deposit.maxProofSizeMB) || 6);
+  const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+  const mime = String(file.type || '').toLowerCase();
+
+  if (!allowed.includes(mime)) {
+    throw new Error('Formato no permitido. Sube una imagen (JPG, PNG, WebP) o PDF.');
+  }
+  if (file.size > maxMB * 1024 * 1024) {
+    throw new Error(`El archivo supera el límite de ${maxMB} MB.`);
+  }
+
+  const rawDataUrl = await readFileAsDataUrl(file);
+  if (mime === 'application/pdf') {
+    if (file.size > 2.5 * 1024 * 1024) {
+      throw new Error('El PDF supera 2.5 MB. Sube una captura de pantalla (imagen) del comprobante.');
+    }
+    return { dataUrl: rawDataUrl, mimeType: 'application/pdf', fileName: file.name };
+  }
+
+  if (typeof Image === 'undefined' || typeof document.createElement !== 'function') {
+    return { dataUrl: rawDataUrl, mimeType: mime, fileName: file.name };
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1400;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const scale = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx2d = canvas.getContext('2d');
+        ctx2d.fillStyle = '#FFFFFF';
+        ctx2d.fillRect(0, 0, w, h);
+        ctx2d.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        resolve({ dataUrl: compressed, mimeType: 'image/jpeg', fileName: file.name });
+      } catch (_) {
+        resolve({ dataUrl: rawDataUrl, mimeType: mime, fileName: file.name });
+      }
+    };
+    img.onerror = () => resolve({ dataUrl: rawDataUrl, mimeType: mime, fileName: file.name });
+    img.src = rawDataUrl;
   });
 }
 
@@ -387,11 +458,16 @@ const BookingStorage = {
       if (json.code && typeof json.code === 'string') {
         booking.code = json.code;
       }
+      if (json.status && typeof json.status === 'string') {
+        booking.status = json.status;
+      }
       syncedRemote = true;
     }
 
-    // 3. Guardar siempre copia local para bloquear el horario al instante en este dispositivo
-    this.saveLocalBooking(booking);
+    // 3. Guardar copia local ligera (sin base64 del comprobante para no saturar localStorage)
+    const localCopy = { ...booking };
+    delete localCopy.proofDataUrl;
+    this.saveLocalBooking(localCopy);
 
     return { syncedRemote, provider };
   }
@@ -456,6 +532,21 @@ const dom = {
   inputPhone: document.getElementById('client-phone'),
   inputEmail: document.getElementById('client-email'),
   inputNotes: document.getElementById('client-notes'),
+  step3DepositGate: document.getElementById('step3-deposit-gate'),
+  step3DepositAmount: document.getElementById('step3-deposit-amount'),
+  step3BankAccounts: document.getElementById('step3-bank-accounts'),
+  step3PaymentLinkWrap: document.getElementById('step3-payment-link-wrap'),
+  btnStep3PaymentLink: document.getElementById('btn-step3-payment-link'),
+  inputDepositBank: document.getElementById('deposit-bank'),
+  inputDepositReference: document.getElementById('deposit-reference'),
+  inputDepositProof: document.getElementById('deposit-proof-file'),
+  depositProofPreview: document.getElementById('deposit-proof-preview'),
+  depositProofImg: document.getElementById('deposit-proof-img'),
+  depositProofName: document.getElementById('deposit-proof-name'),
+  btnClearProof: document.getElementById('btn-clear-proof'),
+  errorDepositBank: document.getElementById('error-deposit-bank'),
+  errorDepositReference: document.getElementById('error-deposit-reference'),
+  errorDepositProof: document.getElementById('error-deposit-proof'),
   inputPrivacy: document.getElementById('client-privacy'),
   errorName: document.getElementById('error-name'),
   errorPhone: document.getElementById('error-phone'),
@@ -463,8 +554,11 @@ const dom = {
   errorPrivacy: document.getElementById('error-privacy'),
   formGlobalError: document.getElementById('form-global-error'),
   btnSubmitBooking: document.getElementById('btn-submit-booking'),
+  btnSubmitLabel: document.getElementById('btn-submit-label'),
   submitSpinner: document.getElementById('submit-spinner'),
 
+  confEyebrow: document.getElementById('conf-eyebrow'),
+  confTitle: document.getElementById('conf-title'),
   confirmationMessage: document.getElementById('confirmation-message'),
   confCode: document.getElementById('conf-code'),
   confService: document.getElementById('conf-service'),
@@ -474,6 +568,8 @@ const dom = {
   confClient: document.getElementById('conf-client'),
   confDepositRow: document.getElementById('conf-deposit-row'),
   confDepositValue: document.getElementById('conf-deposit-value'),
+  confDepositRefRow: document.getElementById('conf-deposit-ref-row'),
+  confDepositRef: document.getElementById('conf-deposit-ref'),
   confSundayRow: document.getElementById('conf-sunday-row'),
   confDepositBox: document.getElementById('conf-deposit-box'),
   confDepositAmount: document.getElementById('conf-deposit-amount'),
@@ -988,10 +1084,35 @@ function renderStep3Summary() {
   dom.summaryStep3Sub.textContent = `${formatLongSpanishDate(state.selectedDate)} • ${formatTime12h(state.selectedTimeMin)}${isSun ? ' (Cita especial de domingo)' : ''}`;
 
   const dep = calculateDepositInfo(state.selectedService);
+  const needsProof = isProofRequiredForService(state.selectedService);
   dom.depositAlertStep3.hidden = !dep.required;
   if (dep.required) {
     if (dom.depositAmountStep3) dom.depositAmountStep3.textContent = dep.label;
-    if (dom.depositHoldStep3) dom.depositHoldStep3.textContent = `${dep.holdHours} hora${dep.holdHours === 1 ? '' : 's'}`;
+    if (dom.depositHoldStep3) {
+      dom.depositHoldStep3.textContent = needsProof ? 'descontable del total' : `${dep.holdHours} hora${dep.holdHours === 1 ? '' : 's'}`;
+    }
+  }
+
+  if (dom.step3DepositGate) {
+    dom.step3DepositGate.hidden = !needsProof;
+    if (needsProof) {
+      if (dom.step3DepositAmount) dom.step3DepositAmount.textContent = dep.label;
+      renderBankAccountsInto(dom.step3BankAccounts, dep.label, true);
+      const payUrl = APP_CONFIG.deposit && String(APP_CONFIG.deposit.paymentLinkUrl || '').trim();
+      if (dom.step3PaymentLinkWrap && dom.btnStep3PaymentLink) {
+        dom.step3PaymentLinkWrap.hidden = !payUrl;
+        if (payUrl) {
+          dom.btnStep3PaymentLink.href = payUrl;
+          dom.btnStep3PaymentLink.textContent = (APP_CONFIG.deposit && APP_CONFIG.deposit.paymentLinkLabel) || 'Pagar abono con tarjeta';
+        }
+      }
+    }
+  }
+
+  if (dom.btnSubmitLabel) {
+    dom.btnSubmitLabel.textContent = needsProof
+      ? 'Enviar comprobante y agendar cita'
+      : 'Confirmar reserva';
   }
 }
 
@@ -1052,7 +1173,38 @@ function validateForm() {
     setFieldError(dom.inputEmail, dom.errorEmail, '');
   }
 
-  // 4. Privacidad
+  // 4. Abono obligatorio (banco, referencia y comprobante) si aplica
+  if (isProofRequiredForService(state.selectedService)) {
+    const bankVal = dom.inputDepositBank ? dom.inputDepositBank.value.trim() : '';
+    const refVal = dom.inputDepositReference ? dom.inputDepositReference.value.trim() : '';
+
+    if (!bankVal) {
+      setFieldError(dom.inputDepositBank, dom.errorDepositBank, 'Selecciona el banco o medio con el que hiciste el abono.');
+      valid = false;
+    } else {
+      setFieldError(dom.inputDepositBank, dom.errorDepositBank, '');
+    }
+
+    if (refVal.length < 4) {
+      setFieldError(dom.inputDepositReference, dom.errorDepositReference, 'Ingresa el número de referencia de tu transferencia (mínimo 4 caracteres).');
+      valid = false;
+    } else {
+      setFieldError(dom.inputDepositReference, dom.errorDepositReference, '');
+    }
+
+    if (!state.proofDataUrl) {
+      if (dom.errorDepositProof) {
+        dom.errorDepositProof.textContent = 'Debes adjuntar la foto o PDF del comprobante de abono para agendar tu cita.';
+      }
+      if (dom.inputDepositProof) dom.inputDepositProof.setAttribute('aria-invalid', 'true');
+      valid = false;
+    } else {
+      if (dom.errorDepositProof) dom.errorDepositProof.textContent = '';
+      if (dom.inputDepositProof) dom.inputDepositProof.setAttribute('aria-invalid', 'false');
+    }
+  }
+
+  // 5. Privacidad
   if (!dom.inputPrivacy.checked) {
     dom.errorPrivacy.textContent = 'Debes aceptar la política de privacidad para continuar.';
     dom.inputPrivacy.setAttribute('aria-invalid', 'true');
@@ -1100,6 +1252,7 @@ async function handleBookingSubmit(event) {
 
   const isSun = isSundayDate(state.selectedDate);
   const dep = calculateDepositInfo(state.selectedService);
+  const needsProof = isProofRequiredForService(state.selectedService);
   const booking = {
     code: generateBookingCode(),
     serviceId: state.selectedService.id,
@@ -1115,8 +1268,13 @@ async function handleBookingSubmit(event) {
     requiresDeposit: dep.required,
     depositAmount: dep.amount,
     depositLabel: dep.label,
+    depositBank: needsProof && dom.inputDepositBank ? dom.inputDepositBank.value.trim() : '',
+    depositReference: needsProof && dom.inputDepositReference ? dom.inputDepositReference.value.trim() : '',
+    proofDataUrl: needsProof ? state.proofDataUrl : '',
+    proofFileName: needsProof ? state.proofFileName : '',
+    proofMimeType: needsProof ? state.proofMimeType : '',
     isSunday: isSun,
-    status: 'confirmed',
+    status: needsProof ? 'pending_deposit' : 'confirmed',
     createdAt: new Date().toISOString()
   };
 
@@ -1145,6 +1303,15 @@ async function handleBookingSubmit(event) {
     } else if (err && (err.code === 'PAST_DATE' || err.code === 'PAST_TIME')) {
       dom.formGlobalError.textContent =
         'El horario elegido ya pasó. Por favor regresa al paso anterior y selecciona una fecha u hora disponible.';
+    } else if (err && err.code === 'DEPOSIT_PROOF_REQUIRED') {
+      dom.formGlobalError.textContent =
+        'Debes ingresar la referencia y adjuntar el comprobante de abono antes de agendar tu cita.';
+    } else if (err && (err.code === 'INVALID_PROOF_TYPE' || err.code === 'PROOF_TOO_LARGE')) {
+      dom.formGlobalError.textContent =
+        'El comprobante no es válido o es demasiado pesado. Sube una captura de pantalla (JPG/PNG) más ligera.';
+    } else if (err && err.code === 'DRIVE_SAVE_ERROR') {
+      dom.formGlobalError.textContent =
+        'No se pudo guardar el comprobante en Google Drive. Verifica los permisos del servidor o intenta con una captura JPG.';
     } else if (err && err.code === 'OUT_OF_BUSINESS_HOURS') {
       dom.formGlobalError.textContent =
         'El horario elegido queda fuera del horario de atención del estudio. Regresa al paso anterior y elige otra hora.';
@@ -1184,10 +1351,18 @@ function buildBookingChangeUrl(code) {
 function renderConfirmation(booking, syncResult) {
   const readableDate = formatLongSpanishDate(booking.date);
   const changeUrl = buildBookingChangeUrl(booking.code);
+  const isPending = booking.status === 'pending_deposit';
 
-  // Mensaje exacto solicitado
-  dom.confirmationMessage.textContent =
-    `Hola, ${booking.name}. Tu cita en D\` Wesmerlyn Nails ha sido confirmada para el día ${readableDate} a las ${booking.timeLabel}. Si necesitas realizar algún cambio, contáctanos con anticipación. ¡Te esperamos!`;
+  if (dom.confEyebrow) {
+    dom.confEyebrow.textContent = isPending ? 'Solicitud recibida · Abono en verificación' : 'Reserva confirmada';
+  }
+  if (dom.confTitle) {
+    dom.confTitle.textContent = isPending ? 'Tu horario está apartado temporalmente' : 'Tu espacio está reservado';
+  }
+
+  dom.confirmationMessage.textContent = isPending
+    ? `Hola, ${booking.name}. Recibimos tu solicitud y tu comprobante de abono (Ref. ${booking.depositReference || 'adjunto'}) para el día ${readableDate} a las ${booking.timeLabel}. En cuanto validemos la transferencia te confirmaremos definitivamente por correo y WhatsApp.`
+    : `Hola, ${booking.name}. Tu cita en D\` Wesmerlyn Nails ha sido confirmada para el día ${readableDate} a las ${booking.timeLabel}. Si necesitas realizar algún cambio, contáctanos con anticipación. ¡Te esperamos!`;
 
   dom.confCode.textContent = booking.code;
   dom.confService.textContent = booking.serviceName;
@@ -1203,22 +1378,31 @@ function renderConfirmation(booking, syncResult) {
 
   dom.confDepositRow.hidden = !booking.requiresDeposit;
   if (booking.requiresDeposit && dom.confDepositValue) {
-    dom.confDepositValue.textContent = `${depositLabel} (descontable del total)`;
+    dom.confDepositValue.textContent = isPending
+      ? `${depositLabel} (comprobante en verificación)`
+      : `${depositLabel} (descontable del total)`;
+  }
+  if (dom.confDepositRefRow && dom.confDepositRef) {
+    const hasRef = Boolean(booking.depositReference);
+    dom.confDepositRefRow.hidden = !hasRef;
+    if (hasRef) {
+      dom.confDepositRef.textContent = `${booking.depositBank ? `${booking.depositBank} · ` : ''}Ref. ${booking.depositReference}`;
+    }
   }
   dom.confSundayRow.hidden = !booking.isSunday;
   if (dom.confChangeLink) {
     dom.confChangeLink.textContent = changeUrl;
   }
 
-  // Renderizar caja de instrucciones de abono en Paso 4
+  // En Paso 4, solo mostrar instrucciones de pago si NO se subió el comprobante aún
   if (dom.confDepositBox) {
-    dom.confDepositBox.hidden = !booking.requiresDeposit;
-    if (booking.requiresDeposit) {
+    dom.confDepositBox.hidden = !(booking.requiresDeposit && !isPending);
+    if (booking.requiresDeposit && !isPending) {
       if (dom.confDepositAmount) dom.confDepositAmount.textContent = depositLabel;
       if (dom.confDepositHold) {
         dom.confDepositHold.textContent = `${depInfo.holdHours} hora${depInfo.holdHours === 1 ? '' : 's'}`;
       }
-      renderDepositBankAccounts();
+      renderBankAccountsInto(dom.confBankAccounts, depositLabel, false);
       const payUrl = APP_CONFIG.deposit && String(APP_CONFIG.deposit.paymentLinkUrl || '').trim();
       if (dom.confPaymentLinkWrap && dom.btnPaymentLink) {
         dom.confPaymentLinkWrap.hidden = !payUrl;
@@ -1231,7 +1415,9 @@ function renderConfirmation(booking, syncResult) {
   }
 
   if (syncResult.syncedRemote) {
-    dom.confSyncNote.textContent = 'Horario bloqueado en la agenda online del salón.';
+    dom.confSyncNote.textContent = isPending
+      ? 'Comprobante guardado en nuestra agenda. Queda pendiente de validación por el salón.'
+      : 'Horario bloqueado en la agenda online del salón.';
   } else if (!navigator.onLine) {
     dom.confSyncNote.textContent = 'Guardado en tu dispositivo. Envía el resumen por WhatsApp en cuanto tengas señal.';
   } else {
@@ -1240,7 +1426,9 @@ function renderConfirmation(booking, syncResult) {
 
   const hasBankAccounts = getConfiguredBankAccounts().length > 0;
   const lines = [
-    `¡Hola ${APP_CONFIG.salonName}! Acabo de agendar mi cita:`,
+    isPending
+      ? `¡Hola ${APP_CONFIG.salonName}! Acabo de enviar mi comprobante de abono para agendar mi cita:`
+      : `¡Hola ${APP_CONFIG.salonName}! Acabo de agendar mi cita:`,
     '',
     `• Código: ${booking.code}`,
     `• Servicio: ${booking.serviceName} (${formatDuration(booking.duration)})`,
@@ -1252,11 +1440,15 @@ function renderConfirmation(booking, syncResult) {
   ];
   if (booking.notes) lines.push(`• Notas: ${booking.notes}`);
   if (booking.requiresDeposit) {
-    lines.push(
-      hasBankAccounts
-        ? `• Abono para separar cita: ${depositLabel} (envío mi comprobante de transferencia en las próximas ${depInfo.holdHours} horas).`
-        : `• Abono para separar cita: ${depositLabel} (por favor indícame los datos bancarios para enviar mi transferencia).`
-    );
+    if (isPending && booking.depositReference) {
+      lines.push(`• Abono enviado: ${depositLabel} (${booking.depositBank || 'Transferencia'} · Ref. ${booking.depositReference}). Comprobante cargado en la web.`);
+    } else {
+      lines.push(
+        hasBankAccounts
+          ? `• Abono para separar cita: ${depositLabel} (envío mi comprobante de transferencia en las próximas ${depInfo.holdHours} horas).`
+          : `• Abono para separar cita: ${depositLabel} (por favor indícame los datos bancarios para enviar mi transferencia).`
+      );
+    }
   }
   if (booking.isSunday) lines.push('• Solicitud especial de domingo (sujeta a confirmación).');
   lines.push(`• Enlace para cambios (12h antes): ${changeUrl}`);
@@ -1265,19 +1457,23 @@ function renderConfirmation(booking, syncResult) {
   dom.btnWhatsappConfirm.href = buildWhatsAppUrl(lines.join('\n'));
 }
 
-function renderDepositBankAccounts() {
-  if (!dom.confBankAccounts) return;
+function renderBankAccountsInto(container, depositLabel, includeWaAskButton) {
+  if (!container) return;
   const accounts = getConfiguredBankAccounts();
   if (!accounts.length) {
-    dom.confBankAccounts.innerHTML = `
+    const askUrl = buildWhatsAppUrl(
+      `Hola ${APP_CONFIG.salonName}, quiero realizar mi abono de ${depositLabel || 'RD$500'} para agendar mi cita. ¿Me compartes el número de cuenta bancaria, por favor?`
+    );
+    container.innerHTML = `
       <div class="bank-account-fallback">
-        Solicita nuestros datos de transferencia bancaria (Banreservas / Popular / BHD) al enviar tu confirmación por WhatsApp para realizar tu abono.
+        <p>Solicita nuestro número de cuenta bancaria (Banreservas / Popular / BHD) por WhatsApp para realizar tu abono de <strong>${escapeHtml(depositLabel || 'RD$500')}</strong> y luego adjunta aquí tu comprobante.</p>
+        ${includeWaAskButton ? `<a href="${askUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Solicitar cuenta por WhatsApp</a>` : ''}
       </div>
     `;
     return;
   }
 
-  dom.confBankAccounts.innerHTML = '';
+  container.innerHTML = '';
   accounts.forEach((acc) => {
     const item = document.createElement('div');
     item.className = 'bank-account-card';
@@ -1300,8 +1496,20 @@ function renderDepositBankAccounts() {
         window.prompt('Copia el número de cuenta:', value);
       }
     });
-    dom.confBankAccounts.appendChild(item);
+    container.appendChild(item);
   });
+}
+
+function clearDepositProofSelection() {
+  state.proofDataUrl = '';
+  state.proofFileName = '';
+  state.proofMimeType = '';
+  if (dom.inputDepositProof) dom.inputDepositProof.value = '';
+  if (dom.depositProofPreview) dom.depositProofPreview.hidden = true;
+  if (dom.depositProofImg) {
+    dom.depositProofImg.hidden = true;
+    dom.depositProofImg.removeAttribute('src');
+  }
 }
 
 function downloadBookingIcs() {
@@ -1361,6 +1569,10 @@ function resetBookingFlow() {
   setFieldError(dom.inputName, dom.errorName, '');
   setFieldError(dom.inputPhone, dom.errorPhone, '');
   setFieldError(dom.inputEmail, dom.errorEmail, '');
+  if (dom.inputDepositBank && dom.errorDepositBank) setFieldError(dom.inputDepositBank, dom.errorDepositBank, '');
+  if (dom.inputDepositReference && dom.errorDepositReference) setFieldError(dom.inputDepositReference, dom.errorDepositReference, '');
+  if (dom.errorDepositProof) dom.errorDepositProof.textContent = '';
+  clearDepositProofSelection();
   dom.errorPrivacy.textContent = '';
   initCalendarState();
   renderServices();
@@ -1587,6 +1799,46 @@ function initEvents() {
   });
 
   dom.bookingForm.addEventListener('submit', handleBookingSubmit);
+  if (dom.inputDepositProof) {
+    dom.inputDepositProof.addEventListener('change', async () => {
+      if (dom.errorDepositProof) dom.errorDepositProof.textContent = '';
+      const file = dom.inputDepositProof.files && dom.inputDepositProof.files[0];
+      if (!file) {
+        clearDepositProofSelection();
+        return;
+      }
+      try {
+        const prepared = await prepareProofUpload(file);
+        state.proofDataUrl = prepared.dataUrl;
+        state.proofFileName = prepared.fileName;
+        state.proofMimeType = prepared.mimeType;
+        if (dom.depositProofName) dom.depositProofName.textContent = prepared.fileName;
+        if (dom.depositProofImg) {
+          if (prepared.mimeType.startsWith('image/')) {
+            dom.depositProofImg.src = prepared.dataUrl;
+            dom.depositProofImg.hidden = false;
+          } else {
+            dom.depositProofImg.hidden = true;
+            dom.depositProofImg.removeAttribute('src');
+          }
+        }
+        if (dom.depositProofPreview) dom.depositProofPreview.hidden = false;
+        dom.inputDepositProof.setAttribute('aria-invalid', 'false');
+      } catch (err) {
+        clearDepositProofSelection();
+        if (dom.errorDepositProof) {
+          dom.errorDepositProof.textContent = err && err.message ? err.message : 'No se pudo procesar el comprobante.';
+        }
+        dom.inputDepositProof.setAttribute('aria-invalid', 'true');
+      }
+    });
+  }
+  if (dom.btnClearProof) {
+    dom.btnClearProof.addEventListener('click', () => {
+      clearDepositProofSelection();
+      if (dom.inputDepositProof) dom.inputDepositProof.focus();
+    });
+  }
   dom.btnDownloadIcs.addEventListener('click', downloadBookingIcs);
   dom.btnNewBooking.addEventListener('click', resetBookingFlow);
 

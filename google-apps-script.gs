@@ -33,6 +33,10 @@ const SITE_URL = 'https://dwesmerlynnails.netlify.app';
 const SEND_EMAIL_NOTIFICATIONS = true;
 const DEPOSIT_FIXED_AMOUNT_RD = 500;
 const DEPOSIT_HOLD_HOURS = 2;
+const DEPOSIT_APPLIES_TO_ALL = true;          // true = todos los servicios requieren abono obligatorio
+const REQUIRE_PROOF_BEFORE_BOOKING = true;    // true = bloquea reserva pública sin referencia + comprobante
+const PROOF_FOLDER_NAME = 'Comprobantes D Wesmerlyn Nails';
+const MAX_PROOF_BYTES = 3 * 1024 * 1024;      // 3 MB máximo tras compresión en navegador
 
 const MAX_AUTH_ATTEMPTS = 5;
 const AUTH_LOCKOUT_SECONDS = 600; // 10 minutos
@@ -40,7 +44,7 @@ const PUBLIC_RATE_LIMIT_MAX = 20;
 const PUBLIC_RATE_LIMIT_WINDOW_SECONDS = 600; // 10 minutos
 const BOOKING_HORIZON_DAYS = 60;
 const SLOT_INTERVAL_MINUTES = 30;
-const ALLOWED_STATUSES = { confirmed: true, completed: true, cancelled: true };
+const ALLOWED_STATUSES = { pending_deposit: true, confirmed: true, completed: true, cancelled: true };
 
 // Catálogo oficial sincronizado con config.js (duración en minutos)
 const OFFICIAL_SERVICES = [
@@ -221,10 +225,68 @@ function getOrCreateSheet() {
     sheet.appendRow([
       'Código', 'Fecha', 'InicioMin', 'DuraciónMin', 'Hora',
       'Servicio', 'Cliente', 'Teléfono', 'Correo', 'Notas',
-      'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado', 'EventoCalendarId'
+      'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado', 'EventoCalendarId',
+      'BancoAbono', 'ReferenciaAbono', 'ComprobanteUrl'
     ]);
   }
   return sheet;
+}
+
+function getOrCreateProofFolder() {
+  if (typeof DriveApp === 'undefined') return null;
+  const folders = DriveApp.getFoldersByName(PROOF_FOLDER_NAME);
+  if (folders.hasNext()) {
+    return folders.next();
+  }
+  return DriveApp.createFolder(PROOF_FOLDER_NAME);
+}
+
+/**
+ * Guarda la captura o PDF del comprobante en una carpeta privada de Google Drive.
+ * Solo la dueña autenticada en Google Drive puede abrir el enlace.
+ */
+function saveDepositProofToDrive(bookingCode, proofDataUrl, proofFileName, proofMimeType) {
+  if (!proofDataUrl || typeof DriveApp === 'undefined' || typeof Utilities === 'undefined') {
+    return { ok: false, url: '', error: 'DRIVE_UNAVAILABLE' };
+  }
+  try {
+    let base64 = String(proofDataUrl).trim();
+    let mime = String(proofMimeType || '').trim().toLowerCase();
+
+    const dataUrlMatch = base64.match(/^data:([a-zA-Z0-9.+/-]+);base64,(.+)$/);
+    if (dataUrlMatch) {
+      mime = dataUrlMatch[1].toLowerCase();
+      base64 = dataUrlMatch[2];
+    }
+
+    const allowedMimes = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'application/pdf': 'pdf'
+    };
+    const ext = allowedMimes[mime];
+    if (!ext) {
+      return { ok: false, url: '', error: 'INVALID_PROOF_TYPE' };
+    }
+
+    const bytes = Utilities.base64Decode(base64);
+    if (!bytes || bytes.length === 0 || bytes.length > MAX_PROOF_BYTES) {
+      return { ok: false, url: '', error: 'PROOF_TOO_LARGE' };
+    }
+
+    const folder = getOrCreateProofFolder();
+    if (!folder) return { ok: false, url: '', error: 'DRIVE_FOLDER_ERROR' };
+
+    const safeName = `Comprobante_${bookingCode}_${Date.now()}.${ext}`;
+    const blob = Utilities.newBlob(bytes, mime, safeName);
+    const file = folder.createFile(blob);
+    return { ok: true, url: file.getUrl(), error: '' };
+  } catch (err) {
+    console.error('[Wesmerlyn] Error guardando comprobante en Drive:', err && err.message ? err.message : err);
+    return { ok: false, url: '', error: 'DRIVE_SAVE_ERROR' };
+  }
 }
 
 function formatCellDate(value) {
@@ -317,26 +379,37 @@ function sendBookingEmails(booking) {
   const adminUrl = `${SITE_URL}/admin.html`;
   const clientWaDigits = normalizePhoneDigitsForWa(booking.phone);
   const clientWaLink = clientWaDigits ? `https://wa.me/${clientWaDigits}` : '';
+  const isPendingApproval = booking.status === 'pending_deposit';
 
   // 1. Aviso inmediato al correo oficial del salón (pbelkisbetania@gmail.com)
   if (isValidEmailAddress(SALON_EMAIL)) {
     try {
-      const ownerSubject = `Nueva cita (${booking.code}): ${booking.serviceName} — ${booking.name}`;
+      const ownerSubject = isPendingApproval
+        ? `⏳ Verificar abono (${booking.code}): ${booking.serviceName} — ${booking.name}`
+        : `Nueva cita (${booking.code}): ${booking.serviceName} — ${booking.name}`;
       const ownerBody = [
-        `Se ha registrado una nueva cita en ${SALON_NAME}:`,
+        isPendingApproval
+          ? `Se ha recibido una nueva solicitud de cita con comprobante de abono en ${SALON_NAME} (pendiente de tu aprobación):`
+          : `Se ha registrado una nueva cita en ${SALON_NAME}:`,
         '',
         `• Código: ${booking.code}`,
+        `• Estado: ${isPendingApproval ? 'PENDIENTE DE VERIFICAR ABONO' : 'Confirmada'}`,
         `• Servicio: ${booking.serviceName} (${booking.duration} min)`,
         `• Fecha: ${booking.date}${booking.isSunday ? ' (Domingo — cita especial)' : ''}`,
         `• Hora: ${booking.timeLabel}`,
         `• Clienta: ${booking.name}`,
         `• Teléfono: ${booking.phone}${clientWaLink ? ` (${clientWaLink})` : ''}`,
         `• Correo: ${booking.email || 'No indicado'}`,
-        `• Abono para separar: ${booking.requiresDeposit ? (booking.depositPaid ? `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (ya recibido)` : `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (pendiente de comprobante, plazo ${DEPOSIT_HOLD_HOURS} h)`) : 'No aplica'}`,
+        `• Abono para separar: ${booking.requiresDeposit ? (booking.depositPaid ? `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (aprobado)` : `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (por verificar)`) : 'No aplica'}`,
+        booking.depositBank ? `• Banco reportado: ${booking.depositBank}` : '',
+        booking.depositReference ? `• Referencia bancaria: ${booking.depositReference}` : '',
+        booking.depositProofUrl ? `• Ver comprobante en Drive: ${booking.depositProofUrl}` : '',
         `• Notas: ${booking.notes || 'Ninguna'}`,
         '',
-        `Gestionar en el Panel de Agenda: ${adminUrl}`
-      ].join('\n');
+        isPendingApproval
+          ? `Revisa el comprobante y aprueba o rechaza la cita en 1 clic aquí: ${adminUrl}`
+          : `Gestionar en el Panel de Agenda: ${adminUrl}`
+      ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
 
       MailApp.sendEmail({
         to: SALON_EMAIL,
@@ -351,7 +424,7 @@ function sendBookingEmails(booking) {
     }
   }
 
-  // 2. Confirmación automática para la clienta (protegiendo cuota diaria de Gmail para el salón)
+  // 2. Correo automático para la clienta (protegiendo cuota diaria de Gmail para el salón)
   let remainingQuota = 100;
   try {
     if (typeof MailApp.getRemainingDailyQuota === 'function') {
@@ -365,28 +438,32 @@ function sendBookingEmails(booking) {
     booking.email.toLowerCase() !== SALON_EMAIL.toLowerCase()
   ) {
     try {
-      const clientSubject = `Confirmación de tu cita (${booking.code}) — ${SALON_NAME}`;
+      const clientSubject = isPendingApproval
+        ? `Solicitud recibida — verificando abono (${booking.code}) | ${SALON_NAME}`
+        : `Confirmación de tu cita (${booking.code}) — ${SALON_NAME}`;
       const clientBody = [
         `Hola, ${booking.name}.`,
         '',
-        `Tu cita en ${SALON_NAME} ha sido confirmada:`,
+        isPendingApproval
+          ? `Recibimos tu solicitud de cita y tu comprobante de abono en ${SALON_NAME}. En cuanto verifiquemos la transferencia te enviaremos la confirmación definitiva:`
+          : `Tu cita en ${SALON_NAME} ha sido confirmada:`,
         '',
         `• Código de reserva: ${booking.code}`,
         `• Servicio: ${booking.serviceName} (${booking.duration} min)`,
         `• Fecha: ${booking.date}${booking.isSunday ? ' (Cita especial de domingo — confirmar por WhatsApp)' : ''}`,
         `• Hora: ${booking.timeLabel}`,
         booking.requiresDeposit
-          ? `• Abono requerido: RD$${DEPOSIT_FIXED_AMOUNT_RD} (descontable del total). Envía tu comprobante de transferencia por WhatsApp dentro de las próximas ${DEPOSIT_HOLD_HOURS} horas para garantizar tu horario.`
+          ? `• Abono reportado: RD$${DEPOSIT_FIXED_AMOUNT_RD}${booking.depositBank ? ` (${booking.depositBank}` : ''}${booking.depositReference ? ` · Ref. ${booking.depositReference}` : ''}${booking.depositBank ? ')' : ''} — descontable del total.`
           : '',
         '',
         'Políticas importantes:',
         '- Tolerancia de 15 minutos de cortesía.',
-        '- Cambios o cancelaciones con al menos 12 horas de anticipación.',
+        '- Cambios o cancelaciones con al menos 12 horas de anticipación (tu abono se conserva al reprogramar a tiempo).',
         '',
         `Si necesitas modificar o cancelar tu cita, usa tu enlace personal: ${changeUrl}`,
         `WhatsApp del salón: ${SALON_WHATSAPP_DISPLAY} (https://wa.me/${SALON_WHATSAPP})`,
         '',
-        '¡Te esperamos!',
+        isPendingApproval ? 'Gracias por tu preferencia.' : '¡Te esperamos!',
         SALON_NAME
       ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
 
@@ -407,19 +484,64 @@ function sendBookingEmails(booking) {
 }
 
 /**
+ * Envía correo definitivo a la clienta cuando la administradora aprueba el abono en /admin.html.
+ */
+function sendDepositApprovedEmail(booking) {
+  if (!SEND_EMAIL_NOTIFICATIONS || typeof MailApp === 'undefined') return false;
+  if (!isValidEmailAddress(booking.email) || booking.email.toLowerCase() === SALON_EMAIL.toLowerCase()) {
+    return false;
+  }
+  try {
+    const changeUrl = `${SITE_URL}/?cita=${encodeURIComponent(booking.code)}`;
+    const body = [
+      `Hola, ${booking.name}.`,
+      '',
+      `¡Tu abono de RD$${DEPOSIT_FIXED_AMOUNT_RD} ha sido verificado! Tu cita en ${SALON_NAME} queda 100% confirmada:`,
+      '',
+      `• Código de reserva: ${booking.code}`,
+      `• Servicio: ${booking.serviceName} (${booking.duration} min)`,
+      `• Fecha: ${booking.date}`,
+      `• Hora: ${booking.timeLabel}`,
+      booking.depositReference ? `• Referencia verificada: ${booking.depositReference}` : '',
+      '',
+      'Recuerda nuestra tolerancia de 15 minutos y cambios con al menos 12 horas de anticipación.',
+      `Enlace para gestionar cambios: ${changeUrl}`,
+      `WhatsApp del salón: ${SALON_WHATSAPP_DISPLAY} (https://wa.me/${SALON_WHATSAPP})`,
+      '',
+      '¡Te esperamos!',
+      SALON_NAME
+    ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
+
+    MailApp.sendEmail({
+      to: booking.email,
+      subject: `✓ Abono verificado — Cita confirmada (${booking.code}) | ${SALON_NAME}`,
+      body,
+      name: SALON_NAME,
+      replyTo: SALON_EMAIL
+    });
+    return true;
+  } catch (err) {
+    console.error('[Wesmerlyn] Error enviando correo de abono aprobado:', err && err.message ? err.message : err);
+    return false;
+  }
+}
+
+/**
  * Ejecuta esta función manualmente desde el editor de Apps Script (botón ▶ Ejecutar)
- * para autorizar permisos de Sheets + Calendar + MailApp, verificar ADMIN_PIN
+ * para autorizar permisos de Sheets + Calendar + Drive + MailApp, verificar ADMIN_PIN
  * y enviar un correo de prueba a SALON_EMAIL.
  */
 function probarPermisosYCorreo() {
   const sheet = getOrCreateSheet();
   const cal = CalendarApp.getCalendarById(CALENDAR_ID);
+  const folder = getOrCreateProofFolder();
   const propPin = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
   const effectivePin = getConfiguredAdminPin();
   const quota = typeof MailApp.getRemainingDailyQuota === 'function' ? MailApp.getRemainingDailyQuota() : 'N/D';
 
   console.log('[Diagnóstico] Hoja activa:', sheet.getName(), '| Filas:', sheet.getLastRow());
   console.log('[Diagnóstico] Calendario:', cal ? cal.getName() : 'NO ENCONTRADO');
+  console.log('[Diagnóstico] Carpeta Drive de comprobantes:', folder ? folder.getName() : 'NO DISPONIBLE');
   console.log('[Diagnóstico] ADMIN_PIN en Propiedades del script:', propPin ? `CONFIGURADO (${String(propPin).trim().length} caracteres)` : 'NO CONFIGURADO');
   console.log('[Diagnóstico] PIN efectivo listo:', effectivePin && effectivePin !== 'CAMBIAR_PIN_SEGURO' ? 'SÍ' : 'NO');
   console.log('[Diagnóstico] Cuota restante de MailApp hoy:', quota);
@@ -427,7 +549,7 @@ function probarPermisosYCorreo() {
   MailApp.sendEmail({
     to: SALON_EMAIL,
     subject: `Prueba de notificaciones — ${SALON_NAME}`,
-    body: `Hola,\n\nSi recibes este correo, los permisos de Google Sheets, Google Calendar y Gmail (MailApp) están activos correctamente para ${SALON_NAME}.\n\nPanel de Agenda: ${SITE_URL}/admin.html`,
+    body: `Hola,\n\nSi recibes este correo, los permisos de Google Sheets, Google Calendar, Google Drive (comprobantes de abono) y Gmail (MailApp) están activos correctamente para ${SALON_NAME}.\n\nPanel de Agenda: ${SITE_URL}/admin.html`,
     name: SALON_NAME
   });
   console.log('[Diagnóstico] Correo de prueba enviado a:', SALON_EMAIL);
@@ -496,7 +618,10 @@ function handleAdminList(rows, data) {
       isSunday: String(r[11]) === 'Sí' || r[11] === true,
       status: String(r[12] || 'confirmed'),
       createdAt: String(r[13] || ''),
-      depositPaid: String(r[14]) === 'Sí' || r[14] === true
+      depositPaid: String(r[14]) === 'Sí' || r[14] === true,
+      depositBank: stripFormulaPrefix(r[16] || ''),
+      depositReference: stripFormulaPrefix(r[17] || ''),
+      depositProofUrl: stripFormulaPrefix(r[18] || '')
     });
   }
   return jsonOut({ ok: true, bookings: items });
@@ -537,21 +662,27 @@ function handleAdminUpdate(sheet, rows, data) {
         if (nextStatus === 'cancelled' && rows[i][15]) {
           deleteCalendarEventById(rows[i][15]);
           sheet.getRange(i + 1, 16).setValue('');
-        } else if (nextStatus === 'confirmed' && currentStatus === 'cancelled' && !rows[i][15]) {
-          const newEventId = createCalendarEventForBooking({
+        } else if (nextStatus === 'confirmed' && (currentStatus === 'cancelled' || currentStatus === 'pending_deposit') && !rows[i][15]) {
+          const approvedBooking = {
             code: stripFormulaPrefix(rows[i][0]),
             date: formatCellDate(rows[i][1]),
             startMin: Number(rows[i][2]),
             duration: Number(rows[i][3]),
+            timeLabel: stripFormulaPrefix(rows[i][4]),
             serviceName: stripFormulaPrefix(rows[i][5]),
             name: stripFormulaPrefix(rows[i][6]),
             phone: stripFormulaPrefix(rows[i][7]),
             email: stripFormulaPrefix(rows[i][8]),
             notes: stripFormulaPrefix(rows[i][9]),
-            requiresDeposit: String(rows[i][10]) === 'Sí' || rows[i][10] === true
-          });
+            requiresDeposit: String(rows[i][10]) === 'Sí' || rows[i][10] === true,
+            depositReference: stripFormulaPrefix(rows[i][17] || '')
+          };
+          const newEventId = createCalendarEventForBooking(approvedBooking);
           if (newEventId) {
             sheet.getRange(i + 1, 16).setValue(newEventId);
+          }
+          if (currentStatus === 'pending_deposit') {
+            sendDepositApprovedEmail(approvedBooking);
           }
         }
       }
@@ -637,9 +768,33 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
   }
 
   const uniqueCode = generateUniqueBookingCode(rows, stripFormulaPrefix(requestedCode));
-  const requiresDeposit = reqDuration > 60;
-  // En creación pública nunca confiar en status ni depositPaid enviados por el cliente
-  const status = 'confirmed';
+  const requiresDeposit = DEPOSIT_APPLIES_TO_ALL || reqDuration > 60;
+  const depositBank = sanitizeSheetText(data.depositBank || '', 60);
+  const depositReference = sanitizeSheetText(data.depositReference || '', 60);
+  let depositProofUrl = '';
+
+  // Regla obligatoria: en reservas públicas, si el abono es requerido, NO se agenda sin referencia + comprobante
+  if (!isAdminAction && requiresDeposit && REQUIRE_PROOF_BEFORE_BOOKING) {
+    const cleanRef = stripFormulaPrefix(depositReference);
+    if (cleanRef.length < 4 || !data.proofDataUrl) {
+      return jsonOut({ ok: false, code: 'DEPOSIT_PROOF_REQUIRED', error: 'DEPOSIT_PROOF_REQUIRED' });
+    }
+    const savedProof = saveDepositProofToDrive(
+      uniqueCode,
+      data.proofDataUrl,
+      data.proofFileName,
+      data.proofMimeType
+    );
+    if (!savedProof.ok) {
+      return jsonOut({ ok: false, code: savedProof.error, error: savedProof.error });
+    }
+    depositProofUrl = savedProof.url;
+  }
+
+  // En creación pública con comprobante obligatorio, queda 'pending_deposit' hasta aprobación en /admin.html
+  const status = (!isAdminAction && requiresDeposit && REQUIRE_PROOF_BEFORE_BOOKING)
+    ? 'pending_deposit'
+    : 'confirmed';
   const depositPaid = isAdminAction ? Boolean(data.depositPaid) : false;
 
   const cleanBooking = {
@@ -655,10 +810,15 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
     notes: stripFormulaPrefix(notes),
     requiresDeposit,
     depositPaid,
-    isSunday
+    depositBank: stripFormulaPrefix(depositBank),
+    depositReference: stripFormulaPrefix(depositReference),
+    depositProofUrl,
+    isSunday,
+    status
   };
 
-  const calendarEventId = createCalendarEventForBooking(cleanBooking);
+  // Solo crear evento en Calendar inmediatamente si la cita ya nace confirmada (ej. manual del admin)
+  const calendarEventId = status === 'confirmed' ? createCalendarEventForBooking(cleanBooking) : '';
 
   sheet.appendRow([
     uniqueCode,
@@ -676,7 +836,10 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
     status,
     new Date().toISOString(),
     depositPaid ? 'Sí' : 'No',
-    calendarEventId
+    calendarEventId,
+    depositBank,
+    depositReference,
+    depositProofUrl
   ]);
 
   const emailStatus = sendBookingEmails(cleanBooking);
@@ -684,8 +847,10 @@ function validateAndCreateBooking(sheet, rows, data, isAdminAction) {
   return jsonOut({
     ok: true,
     code: cleanBooking.code,
+    status: cleanBooking.status,
     calendarCreated: Boolean(calendarEventId),
-    emailSent: Boolean(emailStatus && emailStatus.ownerSent)
+    emailSent: Boolean(emailStatus && emailStatus.ownerSent),
+    proofSaved: Boolean(depositProofUrl)
   });
 }
 

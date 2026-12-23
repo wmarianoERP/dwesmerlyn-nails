@@ -169,10 +169,12 @@ function loadAppsScriptHarness(configuredPin = 'ClaveFuerte#2026', remainingEmai
   const rows = [[
     'Código', 'Fecha', 'InicioMin', 'DuraciónMin', 'Hora',
     'Servicio', 'Cliente', 'Teléfono', 'Correo', 'Notas',
-    'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado', 'EventoCalendarId'
+    'Depósito30%', 'DomingoEspecial', 'Estado', 'CreadoEn', 'DepósitoPagado', 'EventoCalendarId',
+    'BancoAbono', 'ReferenciaAbono', 'ComprobanteUrl'
   ]];
   const calendarEvents = new Map();
   const sentEmails = [];
+  const driveFiles = [];
   let nextEventId = 1;
   const cacheStore = {};
 
@@ -240,6 +242,21 @@ function loadAppsScriptHarness(configuredPin = 'ClaveFuerte#2026', remainingEmai
     CalendarApp: {
       getCalendarById: () => calMock
     },
+    DriveApp: {
+      getFoldersByName: () => ({
+        hasNext: () => true,
+        next: () => ({
+          getName: () => 'Comprobantes D Wesmerlyn Nails',
+          createFile: (blob) => {
+            const id = `file_${driveFiles.length + 1}`;
+            const url = `https://drive.google.com/file/d/${id}/view`;
+            driveFiles.push({ id, url, blob });
+            return { getUrl: () => url };
+          }
+        })
+      }),
+      createFolder: () => ({ getName: () => 'Comprobantes D Wesmerlyn Nails', createFile: () => ({ getUrl: () => '' }) })
+    },
     MailApp: {
       getRemainingDailyQuota: () => remainingEmailQuota,
       sendEmail: (opts) => sentEmails.push(opts)
@@ -253,14 +270,16 @@ function loadAppsScriptHarness(configuredPin = 'ClaveFuerte#2026', remainingEmai
       })
     },
     Utilities: {
-      formatDate: (d) => d.toISOString().slice(0, 10)
+      formatDate: (d) => d.toISOString().slice(0, 10),
+      base64Decode: (b64) => Array.from(Buffer.from(String(b64), 'base64')),
+      newBlob: (bytes, mime, name) => ({ bytes, mime, name })
     }
   });
 
   vm.runInContext(readProjectFile('google-apps-script.gs'), ctx, { filename: 'google-apps-script.gs' });
 
   const parseOut = (out) => JSON.parse(out.getContent());
-  return { ctx, rows, calendarEvents, sentEmails, cacheStore, parseOut };
+  return { ctx, rows, calendarEvents, sentEmails, driveFiles, cacheStore, parseOut };
 }
 
 test('config.js expone dominio, WhatsApp y catálogo de 14 servicios válidos', () => {
@@ -318,14 +337,37 @@ test('app.js: utilidades de formato, escape HTML y enlaces', () => {
   assert.equal(ctx.buildBookingChangeUrl('DW-4K9P'), 'https://dwesmerlynnails.netlify.app/?cita=DW-4K9P');
 });
 
-test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y protección PII', () => {
-  const { ctx, rows, calendarEvents, sentEmails, parseOut } = loadAppsScriptHarness();
+const SAMPLE_PROOF_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+
+test('google-apps-script.gs: reserva pública endurecida, abono obligatorio en Drive y protección PII', () => {
+  const { ctx, rows, calendarEvents, sentEmails, driveFiles, parseOut } = loadAppsScriptHarness();
   const mondayDate = getFutureDateStr(1, 2);
   const sundayDate = getFutureDateStr(0, 2);
   const pastDate = '2020-01-15';
   const farFutureDate = getFutureDateStr(null, 90);
 
-  // Intento de reserva pública manipulando status y depositPaid + formula injection en nombre
+  // Sin comprobante ni referencia debe rechazar (regla obligatoria: sin abono no se agenda)
+  const noProofRes = parseOut(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        code: 'DW-NOPR',
+        date: mondayDate,
+        startMin: 600,
+        duration: 90,
+        timeLabel: '10:00 AM',
+        serviceId: 'unas-gel',
+        serviceName: 'Uñas en gel',
+        name: 'Ana',
+        phone: '(809) 555-1234',
+        email: 'ana@correo.com'
+      })
+    }
+  }));
+  assert.equal(noProofRes.ok, false);
+  assert.equal(noProofRes.error, 'DEPOSIT_PROOF_REQUIRED');
+  assert.equal(rows.length, 1, 'No debe crear fila si falta el comprobante de abono');
+
+  // Intento de reserva pública con comprobante manipulando status y depositPaid + formula injection en nombre
   const createRes = parseOut(ctx.doPost({
     postData: {
       contents: JSON.stringify({
@@ -340,6 +382,11 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
         phone: '(809) 555-1234',
         email: 'ana@correo.com',
         notes: '+1+1',
+        depositBank: 'Banreservas',
+        depositReference: 'REF849201',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL,
+        proofFileName: 'comprobante.png',
+        proofMimeType: 'image/png',
         status: 'completed',
         depositPaid: true
       })
@@ -348,31 +395,56 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
 
   assert.equal(createRes.ok, true);
   assert.equal(createRes.code, 'DW-A1B2');
-  assert.equal(createRes.calendarCreated, true);
+  assert.equal(createRes.status, 'pending_deposit', 'Debe quedar pendiente hasta aprobación en /admin.html');
+  assert.equal(createRes.calendarCreated, false, 'No crea evento en Calendar hasta aprobar abono');
+  assert.equal(createRes.proofSaved, true);
   assert.equal(createRes.emailSent, true);
+  assert.equal(driveFiles.length, 1, 'Comprobante guardado en Google Drive');
   assert.equal(rows.length, 2);
   assert.equal(rows[1][1], `'${mondayDate}`, 'Fecha guardada como texto para evitar desfase de zona horaria en Sheets');
   assert.equal(rows[1][6], '\'=HYPERLINK("http://evil")', 'Formula injection neutralizada en nombre');
   assert.equal(rows[1][9], "'+1+1", 'Formula injection neutralizada en notas');
-  assert.equal(rows[1][10], 'Sí', 'Duración 90 min requiere depósito');
-  assert.equal(rows[1][12], 'confirmed', 'Status forzado a confirmed en reserva pública');
+  assert.equal(rows[1][10], 'Sí', 'Requiere abono');
+  assert.equal(rows[1][12], 'pending_deposit', 'Status forzado a pending_deposit en reserva pública');
   assert.equal(rows[1][14], 'No', 'depositPaid forzado a No en reserva pública');
+  assert.equal(rows[1][16], 'Banreservas');
+  assert.equal(rows[1][17], 'REF849201');
+  assert.ok(rows[1][18].startsWith('https://drive.google.com/'), 'URL de comprobante en Drive guardada');
 
-  // Verificar hora en Google Calendar (10:00 AM RD = 14:00 UTC)
-  const ev = calendarEvents.get(rows[1][15]);
-  assert.ok(ev, 'Evento de Calendar creado');
-  assert.equal(ev.startDate.toISOString(), `${mondayDate}T14:00:00.000Z`);
-  assert.equal(ev.endDate.toISOString(), `${mondayDate}T15:30:00.000Z`);
-
-  // Verificar correos automáticos (aviso al salón + confirmación a la clienta)
+  // Verificar correos automáticos (aviso de verificación al salón con enlace Drive + solicitud a clienta)
   assert.equal(sentEmails.length, 2);
   assert.equal(sentEmails[0].to, 'pbelkisbetania@gmail.com');
   assert.ok(sentEmails[0].subject.includes('DW-A1B2'));
+  assert.ok(sentEmails[0].body.includes('https://drive.google.com/'), 'Correo al salón incluye enlace a comprobante en Drive');
+  assert.ok(sentEmails[0].body.includes('REF849201'));
   assert.equal(sentEmails[1].to, 'ana@correo.com');
   assert.equal(sentEmails[1].replyTo, 'pbelkisbetania@gmail.com');
   assert.ok(sentEmails[1].body.includes('https://dwesmerlynnails.netlify.app/?cita=DW-A1B2'));
   assert.ok(sentEmails[1].body.includes('RD$500'), 'Correo a clienta debe detallar monto de abono');
   assert.ok(sentEmails[0].body.includes('RD$500'), 'Correo al salón debe detallar estado de abono');
+
+  // Admin aprueba el abono -> confirma cita, crea evento en Google Calendar (hora RD) y envía correo final a clienta
+  const approveRes = parseOut(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'admin_update',
+        pin: 'ClaveFuerte#2026',
+        code: 'DW-A1B2',
+        status: 'confirmed',
+        depositPaid: true
+      })
+    }
+  }));
+  assert.equal(approveRes.ok, true);
+  assert.equal(rows[1][12], 'confirmed');
+  assert.equal(rows[1][14], 'Sí');
+  const ev = calendarEvents.get(rows[1][15]);
+  assert.ok(ev, 'Evento de Calendar creado al aprobar abono');
+  assert.equal(ev.startDate.toISOString(), `${mondayDate}T14:00:00.000Z`);
+  assert.equal(ev.endDate.toISOString(), `${mondayDate}T15:30:00.000Z`);
+  assert.equal(sentEmails.length, 3, 'Debe enviar correo final de confirmación al aprobar el abono');
+  assert.equal(sentEmails[2].to, 'ana@correo.com');
+  assert.ok(sentEmails[2].subject.includes('Abono verificado'));
 
   // doGet público no debe exponer PII
   const slotsRes = parseOut(ctx.doGet({ parameter: { date: mondayDate } }));
@@ -390,7 +462,10 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
         timeLabel: '11:00 AM',
         serviceName: 'Manicure spa',
         name: 'Laura',
-        phone: '(829) 555-0000'
+        phone: '(829) 555-0000',
+        depositBank: 'BHD',
+        depositReference: 'REF9999',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -408,7 +483,10 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
         timeLabel: '6:00 PM',
         serviceName: 'Polygel',
         name: 'Laura',
-        phone: '(829) 555-0000'
+        phone: '(829) 555-0000',
+        depositBank: 'BHD',
+        depositReference: 'REF9999',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -426,7 +504,10 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
         timeLabel: '9:00 AM',
         serviceName: 'Manicure spa',
         name: 'Laura',
-        phone: '(829) 555-0000'
+        phone: '(829) 555-0000',
+        depositBank: 'BHD',
+        depositReference: 'REF9999',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -444,7 +525,10 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
         timeLabel: '10:00 AM',
         serviceName: 'Manicure spa',
         name: 'Carmen',
-        phone: '(849) 555-3333'
+        phone: '(849) 555-3333',
+        depositBank: 'Banco Popular',
+        depositReference: 'POP12345',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -456,7 +540,8 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
     postData: {
       contents: JSON.stringify({
         code: 'DW-PAST', date: pastDate, startMin: 600, duration: 60,
-        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234'
+        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234',
+        depositReference: 'REF1234', proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -466,7 +551,8 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
     postData: {
       contents: JSON.stringify({
         code: 'DW-FAR1', date: farFutureDate, startMin: 600, duration: 60,
-        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234'
+        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234',
+        depositReference: 'REF1234', proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -476,7 +562,8 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
     postData: {
       contents: JSON.stringify({
         code: 'DW-BAD1', date: '2026-02-31', startMin: 600, duration: 60,
-        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234'
+        timeLabel: '10:00 AM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234',
+        depositReference: 'REF1234', proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -486,7 +573,8 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
     postData: {
       contents: JSON.stringify({
         code: 'DW-BAD2', date: mondayDate, startMin: 780, duration: 300,
-        timeLabel: '1:00 PM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234'
+        timeLabel: '1:00 PM', serviceName: 'Manicure spa', name: 'Ana', phone: '(809) 555-1234',
+        depositReference: 'REF1234', proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -531,7 +619,10 @@ test('google-apps-script.gs: protege cuota de MailApp y catálogo sincronizado c
         serviceName: 'Manicure clásico',
         name: 'Rosa',
         phone: '(809) 555-7777',
-        email: 'rosa@correo.com'
+        email: 'rosa@correo.com',
+        depositBank: 'Banreservas',
+        depositReference: 'REF5555',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -545,10 +636,12 @@ test('google-apps-script.gs: admin POST, rate-limit y reactivación con control 
   const wednesdayDate = getFutureDateStr(3, 2);
   const wednesdayMonth = wednesdayDate.slice(0, 7);
 
-  // Crear cita 1 (10:00 - 11:30)
+  // Admin crea cita manual 1 (10:00 - 11:30) -> nace confirmada con evento en Calendar
   parseOut(ctx.doPost({
     postData: {
       contents: JSON.stringify({
+        action: 'admin_create',
+        pin: 'Secret#99',
         code: 'DW-1001',
         date: wednesdayDate,
         startMin: 600,
@@ -578,7 +671,7 @@ test('google-apps-script.gs: admin POST, rate-limit y reactivación con control 
   assert.equal(cancelRes.ok, true);
   assert.equal(calendarEvents.has(firstEventId), false);
 
-  // Otra clienta toma el mismo horario (10:30 - 11:30)
+  // Otra clienta toma el mismo horario (10:30 - 11:30) con comprobante
   const book2 = parseOut(ctx.doPost({
     postData: {
       contents: JSON.stringify({
@@ -589,7 +682,10 @@ test('google-apps-script.gs: admin POST, rate-limit y reactivación con control 
         timeLabel: '10:30 AM',
         serviceName: 'Manicure spa',
         name: 'Elena',
-        phone: '(849) 555-2222'
+        phone: '(849) 555-2222',
+        depositBank: 'Qik',
+        depositReference: 'QIK2222',
+        proofDataUrl: SAMPLE_PROOF_DATA_URL
       })
     }
   }));
@@ -702,23 +798,28 @@ test('admin.js: KPI "Citas hoy" estable al cambiar de mes, alertas próximas y C
 
 test('app.js y admin.js: cálculo de abonos (fijo/porcentaje) y detección de plazo vencido', () => {
   const appCtx = loadAppContext();
-  // Modo por defecto: monto fijo RD$500 para servicios > 60 min
+  // Modo por defecto: monto fijo RD$500 obligatorio para TODOS los servicios
   const depLong = vm.runInContext(`calculateDepositInfo({ duration: 150, priceRD: 0 })`, appCtx);
   const depShort = vm.runInContext(`calculateDepositInfo({ duration: 45, priceRD: 0 })`, appCtx);
   assert.equal(depLong.required, true);
   assert.equal(depLong.amount, 500);
   assert.equal(depLong.label, 'RD$500');
-  assert.equal(depShort.required, false);
+  assert.equal(depShort.required, true, 'Todos los servicios requieren abono obligatorio');
+  assert.equal(vm.runInContext(`isProofRequiredForService({ duration: 45 })`, appCtx), true);
 
-  // Modo porcentaje con priceRD y aplica a todos
+  // Modo over_threshold y porcentaje con priceRD
   const depPct = vm.runInContext(`
     APP_CONFIG.deposit.mode = 'percentage';
-    APP_CONFIG.deposit.appliesTo = 'all';
-    calculateDepositInfo({ duration: 45, priceRD: 1500 });
+    APP_CONFIG.deposit.appliesTo = 'over_threshold';
+    ({
+      short: calculateDepositInfo({ duration: 45, priceRD: 1500 }),
+      long: calculateDepositInfo({ duration: 90, priceRD: 1500 })
+    });
   `, appCtx);
-  assert.equal(depPct.required, true);
-  assert.equal(depPct.amount, 450);
-  assert.equal(depPct.label, 'RD$450 (30%)');
+  assert.equal(depPct.short.required, false);
+  assert.equal(depPct.long.required, true);
+  assert.equal(depPct.long.amount, 450);
+  assert.equal(depPct.long.label, 'RD$450 (30%)');
 
   // Admin: detección de abono vencido (> 2 h sin pago)
   const adminCtx = loadAdminContext();
@@ -785,6 +886,9 @@ test('Integridad del proyecto: HTML/DOM, assets, SW, JSON y cero residuos', () =
   assert.ok(indexHtml.includes('id="testimonials-grid"'), 'index.html debe incluir sección de testimonios editoriales');
   assert.ok(indexHtml.includes('class="ticket-card"'), 'index.html debe incluir Tarjeta de Cita Digital en Paso 4');
   assert.ok(indexHtml.includes('id="conf-deposit-box"'), 'index.html debe incluir caja de instrucciones de abono en Paso 4');
+  assert.ok(indexHtml.includes('id="step3-deposit-gate"'), 'index.html debe incluir bloque obligatorio de abono en Paso 3');
+  assert.ok(indexHtml.includes('id="deposit-proof-file"'), 'index.html debe incluir carga de comprobante en Paso 3');
+  assert.ok(adminHtml.includes('data-status-filter="pending_deposit"'), 'admin.html debe incluir filtro Por aprobar');
 
   // Cero residuos del dominio con typo o teléfono temporal
   const files = [

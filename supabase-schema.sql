@@ -19,8 +19,11 @@ create table if not exists public.appointments (
   notes text,
   requires_deposit boolean not null default false,
   deposit_paid boolean not null default false,
+  deposit_bank text,
+  deposit_reference text,
+  deposit_proof_url text,
   is_sunday_special boolean not null default false,
-  status text not null default 'confirmed' check (status in ('confirmed', 'cancelled', 'completed')),
+  status text not null default 'pending_deposit' check (status in ('pending_deposit', 'confirmed', 'cancelled', 'completed')),
   created_at timestamptz not null default now()
 );
 
@@ -76,7 +79,7 @@ create policy "public_insert_appointments"
   for insert
   to anon
   with check (
-    status = 'confirmed'
+    status in ('pending_deposit', 'confirmed')
     and deposit_paid = false
     and appointment_date >= (now() at time zone 'America/Santo_Domingo')::date
     and appointment_date <= ((now() at time zone 'America/Santo_Domingo')::date + 60)

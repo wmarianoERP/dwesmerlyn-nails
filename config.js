@@ -37,7 +37,9 @@
       mode: 'fixed',
       fixedAmountRD: 500,
       percentage: 30,
-      appliesTo: 'over_threshold',
+      appliesTo: 'all',               // Todos los servicios requieren abono para separar cita
+      requireProofBeforeBooking: true, // Exige referencia + comprobante en Paso 3 antes de enviar
+      maxProofSizeMB: 6,
       holdHours: 2,
       currency: 'RD$',
       paymentLinkUrl: '',

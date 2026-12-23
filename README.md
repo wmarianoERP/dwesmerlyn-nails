@@ -17,7 +17,7 @@ Construida en **HTML, CSS y JavaScript vanilla** (sin frameworks pesados), con e
 ├── admin.html               # Panel privado de agenda (control diario, mensual, alertas y export CSV)
 ├── admin.js                 # Lógica del panel de agenda (Local / Google Sheets / Supabase)
 ├── manifest.webmanifest     # Metadatos PWA instalable (Android, escritorio e iOS)
-├── sw.js                    # Service Worker v2.4.1 (precache, config Network-First, SWR shell, cache-first media)
+├── sw.js                    # Service Worker v2.5.0 (precache, config Network-First, SWR shell, cache-first media)
 ├── offline.html             # Página amigable sin conexión con botón directo a WhatsApp
 ├── robots.txt               # Reglas de rastreo para buscadores
 ├── sitemap.xml              # Mapa del sitio para SEO local
@@ -48,7 +48,7 @@ Toda la configuración compartida entre `index.html` y `admin.html` vive en **`c
 - **WhatsApp oficial:** `(849) 502-9986` (`18495029986`)
 - **Catálogo de servicios (`DW_SERVICES`):** 14 servicios con duración exacta (30 a 150 min).
 - **Backend (`DW_CONFIG.backend`):** actualmente configurado con `provider: 'sheets'`.
-- **Abono para separar citas (`DW_CONFIG.deposit`):** configurado en modo monto fijo (`RD$500`, plazo `2 horas`, aplica a servicios `> 60 min`). Agrega tu número de cuenta en `bankAccounts[].accountNumber` para activar el botón **"Copiar cuenta"** en el Paso 4, y opcionalmente `paymentLinkUrl` si habilitas link de pago con tarjeta (Azul / CardNET / PayPal).
+- **Abono obligatorio para agendar (`DW_CONFIG.deposit`):** activo para **todos los servicios** (`appliesTo: 'all'`, `fixedAmountRD: 500`, `requireProofBeforeBooking: true`). En el Paso 3 exige banco, número de referencia y captura del comprobante (se guarda en Google Drive y la cita entra como `pending_deposit` hasta aprobarse en 1 clic en `/admin.html`). Completa `bankAccounts[].accountNumber` para mostrar el botón **"Copiar cuenta"** y opcionalmente `paymentLinkUrl` para tarjeta (Azul / CardNET / PayPal).
 - **Analítica (`DW_CONFIG.analytics`):** listo para GA4 y/o Plausible.
 
 ### A. Cambiar a un dominio propio en el futuro
@@ -132,7 +132,7 @@ Abre `http://localhost:3000` (pública) y `http://localhost:3000/admin.html` (pa
 ### Verificación en Chrome DevTools (`F12`)
 1. **Application > Manifest:** Verifica `D` Wesmerlyn Nails`, `theme_color: #493B38`, `background_color: #FAF7F3`, `display: standalone` y los 3 íconos sin advertencias.
 2. **Application > Service Workers:** Confirma que `sw.js` esté activo, prueba el modo **Offline** y navega a `/ruta-inexistente` para validar `offline.html`.
-3. **Application > Cache Storage:** Verifica `wesmerlyn-static-v2.4.1` (con `index.html`, `styles.css`, `config.js`, `app.js`, `offline.html`, `manifest.webmanifest`, íconos y `hero-editorial.jpg`).
+3. **Application > Cache Storage:** Verifica `wesmerlyn-static-v2.5.0` (con `index.html`, `styles.css`, `config.js`, `app.js`, `offline.html`, `manifest.webmanifest`, íconos y `hero-editorial.jpg`).
 4. **Lighthouse (Mobile en Incógnito):** Audita **Performance**, **Accessibility**, **Best Practices** y **SEO** buscando superar **90/100**.
 
 ---

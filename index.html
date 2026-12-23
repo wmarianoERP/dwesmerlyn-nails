@@ -62,7 +62,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/styles.css?v=2.4.1">
+  <link rel="stylesheet" href="/styles.css?v=2.5.0">
 
   <!-- Local SEO Schema.org: BeautySalon -->
   <script type="application/ld+json">
@@ -531,7 +531,7 @@
             <div id="step-1" class="step-panel is-visible" data-step="1">
               <div class="step-head">
                 <h3>1. Selecciona el servicio</h3>
-                <p class="muted-text">Los servicios con duración superior a 1 hora requieren depósito del 30% para confirmar tu espacio.</p>
+                <p class="muted-text">Para separar tu espacio se requiere un abono descontable del total y adjuntar el comprobante antes de confirmar.</p>
               </div>
 
               <div class="category-filters" role="tablist" aria-label="Filtrar servicios en el agendador">
@@ -680,7 +680,7 @@
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
                 <div>
-                  <strong>Abono requerido (<span id="deposit-amount-step3">RD$500</span>):</strong> Al confirmar recibirás las instrucciones de transferencia bancaria. Envía tu comprobante por WhatsApp dentro de las próximas <span id="deposit-hold-step3">2 horas</span> para mantener bloqueado tu horario (se descuenta del total).
+                  <strong>Abono obligatorio para agendar (<span id="deposit-amount-step3">RD$500</span>):</strong> Realiza tu transferencia y adjunta tu comprobante abajo. Sin comprobante de abono no se agenda la cita (<span id="deposit-hold-step3">descontable del total</span>).
                 </div>
               </div>
 
@@ -717,6 +717,68 @@
                   <textarea id="client-notes" name="notes" class="form-input form-textarea" rows="3" maxlength="300" placeholder="Forma, largo, tono deseado o cualquier detalle especial…"></textarea>
                 </div>
 
+                <!-- Bloque obligatorio de Pago de Abono y Comprobante (Paso 3) -->
+                <div id="step3-deposit-gate" class="deposit-gate-box" hidden>
+                  <div class="deposit-gate-box__head">
+                    <div>
+                      <p class="eyebrow deposit-gate-box__eyebrow">Requisito obligatorio para agendar</p>
+                      <h4 class="deposit-gate-box__title">Abono de <span id="step3-deposit-amount">RD$500</span> (descontable del total)</h4>
+                    </div>
+                    <span class="deposit-pay-box__timer">Obligatorio</span>
+                  </div>
+                  <p class="deposit-gate-box__desc">
+                    Realiza tu transferencia bancaria, ingresa el número de referencia y adjunta la captura de pantalla del comprobante para enviar tu solicitud de cita.
+                  </p>
+
+                  <div id="step3-bank-accounts" class="bank-accounts-list"></div>
+
+                  <div id="step3-payment-link-wrap" class="deposit-pay-box__card-btn" hidden>
+                    <a id="btn-step3-payment-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-full">
+                      Pagar abono con tarjeta
+                    </a>
+                  </div>
+
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label for="deposit-bank" class="form-label">Banco o medio usado <span class="req" aria-hidden="true">*</span></label>
+                      <select id="deposit-bank" name="depositBank" class="form-input" aria-describedby="error-deposit-bank">
+                        <option value="">Selecciona el banco…</option>
+                        <option value="Banreservas">Banreservas</option>
+                        <option value="Banco Popular">Banco Popular</option>
+                        <option value="Banco BHD">Banco BHD</option>
+                        <option value="Qik Banco Digital">Qik Banco Digital</option>
+                        <option value="Asociación Popular / Cibao">Asociación Popular / Cibao</option>
+                        <option value="Tarjeta / Link de pago">Tarjeta / Link de pago</option>
+                        <option value="Otro banco">Otro banco</option>
+                      </select>
+                      <span id="error-deposit-bank" class="field-error" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="deposit-reference" class="form-label">Número de referencia <span class="req" aria-hidden="true">*</span></label>
+                      <input type="text" id="deposit-reference" name="depositReference" class="form-input" placeholder="Ej. 849201 o comprobante" maxlength="60" autocomplete="off" aria-describedby="error-deposit-reference">
+                      <span id="error-deposit-reference" class="field-error" role="alert"></span>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="deposit-proof-file" class="form-label">Foto o captura del comprobante <span class="req" aria-hidden="true">*</span></label>
+                    <div class="proof-upload-box">
+                      <input type="file" id="deposit-proof-file" name="depositProof" class="proof-file-input" accept="image/*,.pdf,application/pdf" aria-describedby="hint-deposit-proof error-deposit-proof">
+                      <span id="hint-deposit-proof" class="field-hint">Formatos aceptados: JPG, PNG, WebP o PDF (máx. 6 MB).</span>
+                    </div>
+                    <div id="deposit-proof-preview" class="proof-preview" hidden>
+                      <img id="deposit-proof-img" alt="Vista previa del comprobante de abono" class="proof-preview__img" hidden>
+                      <div class="proof-preview__info">
+                        <strong id="deposit-proof-name">Comprobante cargado</strong>
+                        <span class="muted-text small-text">Listo para enviar junto con tu solicitud</span>
+                      </div>
+                      <button type="button" id="btn-clear-proof" class="btn btn-outline btn-sm">Cambiar</button>
+                    </div>
+                    <span id="error-deposit-proof" class="field-error" role="alert"></span>
+                  </div>
+                </div>
+
                 <div class="policy-inline-box">
                   <strong>Condiciones de la reserva</strong>
                   <ul>
@@ -745,7 +807,7 @@
                     Atrás
                   </button>
                   <button type="submit" id="btn-submit-booking" class="btn btn-primary btn-lg">
-                    <span class="btn-label">Confirmar reserva</span>
+                    <span id="btn-submit-label" class="btn-label">Confirmar reserva</span>
                     <span class="spinner spinner--light" id="submit-spinner" hidden aria-hidden="true"></span>
                   </button>
                 </div>
@@ -761,8 +823,8 @@
                   </svg>
                 </div>
 
-                <p class="eyebrow">Reserva confirmada</p>
-                <h3 class="confirmation-title">Tu espacio está reservado</h3>
+                <p id="conf-eyebrow" class="eyebrow">Reserva confirmada</p>
+                <h3 id="conf-title" class="confirmation-title">Tu espacio está reservado</h3>
                 <p id="confirmation-message" class="confirmation-message"></p>
 
                 <div class="ticket-card" aria-label="Resumen final de tu cita">
@@ -798,6 +860,10 @@
                     <div class="detail-row" id="conf-deposit-row" hidden>
                       <span>Abono para separar</span>
                       <strong id="conf-deposit-value" class="text-accent">RD$500 (descontable del total)</strong>
+                    </div>
+                    <div class="detail-row" id="conf-deposit-ref-row" hidden>
+                      <span>Comprobante enviado</span>
+                      <strong id="conf-deposit-ref">—</strong>
                     </div>
                     <div class="detail-row" id="conf-sunday-row" hidden>
                       <span>Modalidad</span>
@@ -964,8 +1030,8 @@
             <div class="policy-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="1"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             </div>
-            <h3>Abono para separar cita</h3>
-            <p>Los servicios con duración superior a 1 hora requieren un abono (descontable del total) dentro de las 2 horas posteriores a tu reserva para asegurar el horario.</p>
+            <h3>Abono obligatorio para agendar</h3>
+            <p>Todos los servicios requieren un abono descontable del total y adjuntar el comprobante de transferencia para separar tu horario.</p>
           </article>
         </div>
       </div>
@@ -1224,7 +1290,7 @@
     </div>
   </div>
 
-  <script src="/config.js?v=2.4.1" defer></script>
-  <script src="/app.js?v=2.4.1" defer></script>
+  <script src="/config.js?v=2.5.0" defer></script>
+  <script src="/app.js?v=2.5.0" defer></script>
 </body>
 </html>

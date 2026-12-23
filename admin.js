@@ -120,6 +120,7 @@ function generateCode() {
 }
 
 function statusLabel(status) {
+  if (status === 'pending_deposit') return 'Por aprobar abono';
   if (status === 'completed') return 'Completada';
   if (status === 'cancelled') return 'Cancelada';
   return 'Confirmada';
@@ -269,6 +270,9 @@ const AdminStorage = {
         notes: r.notes || '',
         requiresDeposit: Boolean(r.requires_deposit),
         depositPaid: Boolean(r.deposit_paid),
+        depositBank: r.deposit_bank || '',
+        depositReference: r.deposit_reference || '',
+        depositProofUrl: r.deposit_proof_url || '',
         isSunday: Boolean(r.is_sunday_special),
         status: r.status || 'confirmed',
         createdAt: r.created_at || ''
@@ -705,7 +709,9 @@ function renderKpis() {
     : state.monthBookings;
   const todayActive = todaySource.filter((b) => b.status !== 'cancelled' && b.date === todayStr);
   const completedMonth = state.monthBookings.filter((b) => b.status === 'completed');
-  const pendingDeposits = activeMonth.filter((b) => b.requiresDeposit && !b.depositPaid && b.status === 'confirmed');
+  const pendingDeposits = activeMonth.filter(
+    (b) => b.status === 'pending_deposit' || (b.requiresDeposit && !b.depositPaid && b.status === 'confirmed')
+  );
 
   dom.kpiToday.textContent = String(todayActive.length);
   dom.kpiMonth.textContent = String(activeMonth.length);
@@ -828,6 +834,11 @@ function createAppointmentCard(b, showDate) {
     `Hola ${b.name}, ¡confirmamos que recibimos tu abono de ${depLabel}! Tu cita en ${ADMIN_CONFIG.salonName} queda 100% asegurada para el ${formatLongDate(b.date)} a las ${formatTime12h(b.startMin)} (${b.serviceName}). ¡Te esperamos!`;
   const waReceiptUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(receiptMsg)}`;
 
+  const isPendingApproval = b.status === 'pending_deposit';
+  const safeProofUrl = b.depositProofUrl && /^https:\/\//i.test(String(b.depositProofUrl))
+    ? String(b.depositProofUrl)
+    : '';
+
   card.innerHTML = `
     <div class="appt-card__header">
       <div class="appt-card__time-wrap">
@@ -844,20 +855,23 @@ function createAppointmentCard(b, showDate) {
         <strong>${escapeHtml(b.name)}</strong> • ${escapeHtml(b.phone)}
         ${b.code ? ` • <span class="muted-text">${escapeHtml(b.code)}</span>` : ''}
       </div>
+      ${(b.depositBank || b.depositReference) ? `<p class="appt-proof-line"><strong>Comprobante:</strong> ${escapeHtml(b.depositBank || 'Transferencia')}${b.depositReference ? ` · Ref. ${escapeHtml(b.depositReference)}` : ''}</p>` : ''}
       ${b.notes ? `<p class="appt-notes">Nota: ${escapeHtml(b.notes)}</p>` : ''}
       <div class="appt-badges">
-        ${b.requiresDeposit ? `<span class="badge-deposit">${b.depositPaid ? `✓ Abono ${escapeHtml(depLabel)} recibido` : `Pendiente abono ${escapeHtml(depLabel)}`}</span>` : ''}
+        ${b.requiresDeposit ? `<span class="badge-deposit">${b.depositPaid ? `✓ Abono ${escapeHtml(depLabel)} aprobado` : (isPendingApproval ? `Verificar abono ${escapeHtml(depLabel)}` : `Pendiente abono ${escapeHtml(depLabel)}`)}</span>` : ''}
         ${overdue ? `<span class="badge-overdue">Más de ${holdHours} h sin abono</span>` : ''}
         ${b.isSunday ? '<span class="summary-badge">Domingo especial</span>' : ''}
       </div>
     </div>
 
     <div class="appt-card__actions">
+      ${safeProofUrl ? `<a href="${escapeHtml(safeProofUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Ver comprobante</a>` : ''}
+      ${isPendingApproval ? '<button type="button" class="btn btn-primary btn-sm" data-action="approve-deposit">✓ Aprobar abono y confirmar</button>' : ''}
       ${waPhone ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Recordatorio WhatsApp</a>` : ''}
       ${waPhone && b.requiresDeposit && b.depositPaid && b.status === 'confirmed' ? `<a href="${waReceiptUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Avisar abono recibido</a>` : ''}
-      ${b.requiresDeposit && b.status !== 'cancelled' ? `<button type="button" class="btn btn-soft btn-sm" data-action="toggle-deposit">${b.depositPaid ? 'Quitar abono' : 'Marcar abono'}</button>` : ''}
+      ${!isPendingApproval && b.requiresDeposit && b.status !== 'cancelled' ? `<button type="button" class="btn btn-soft btn-sm" data-action="toggle-deposit">${b.depositPaid ? 'Quitar abono' : 'Marcar abono'}</button>` : ''}
       ${b.status === 'confirmed' ? '<button type="button" class="btn btn-secondary btn-sm" data-action="complete">Completar</button>' : ''}
-      ${b.status !== 'cancelled' ? '<button type="button" class="btn btn-secondary btn-sm btn-danger-outline" data-action="cancel">Cancelar</button>' : '<button type="button" class="btn btn-soft btn-sm" data-action="restore">Reactivar</button>'}
+      ${b.status !== 'cancelled' ? `<button type="button" class="btn btn-secondary btn-sm btn-danger-outline" data-action="cancel">${isPendingApproval ? 'Rechazar' : 'Cancelar'}</button>` : '<button type="button" class="btn btn-soft btn-sm" data-action="restore">Reactivar</button>'}
     </div>
   `;
 
@@ -866,10 +880,12 @@ function createAppointmentCard(b, showDate) {
       const action = btn.dataset.action;
       btn.disabled = true;
       try {
-        if (action === 'complete') {
+        if (action === 'approve-deposit') {
+          await AdminStorage.updateBooking(b.code, { status: 'confirmed', depositPaid: true });
+        } else if (action === 'complete') {
           await AdminStorage.updateBooking(b.code, { status: 'completed' });
         } else if (action === 'cancel') {
-          if (!window.confirm(`¿Cancelar la cita de ${b.name} (${b.timeLabel})? El horario volverá a quedar disponible.`)) {
+          if (!window.confirm(`¿${isPendingApproval ? 'Rechazar y cancelar' : 'Cancelar'} la cita de ${b.name} (${b.timeLabel})? El horario volverá a quedar disponible.`)) {
             btn.disabled = false;
             return;
           }
@@ -1031,7 +1047,7 @@ async function handleManualBookingSubmit(e) {
     phone,
     email: dom.manualEmail.value.trim().toLowerCase(),
     notes: dom.manualNotes.value.trim(),
-    requiresDeposit: service.duration > ADMIN_CONFIG.depositThresholdMinutes,
+    requiresDeposit: (ADMIN_CONFIG.deposit && ADMIN_CONFIG.deposit.appliesTo === 'all') || service.duration > ADMIN_CONFIG.depositThresholdMinutes,
     depositPaid: dom.manualDepositPaid.checked,
     isSunday: parseDateStr(dateStr).getDay() === 0,
     status: 'confirmed',
@@ -1248,7 +1264,7 @@ function formatCountdownSpanish(mins) {
 function getUpcomingAdminAlerts() {
   const source = state.upcomingBookings.length > 0 ? state.upcomingBookings : state.monthBookings;
   return source
-    .filter((b) => b.status === 'confirmed')
+    .filter((b) => b.status === 'confirmed' || b.status === 'pending_deposit')
     .map((b) => ({ booking: b, minsLeft: getMinutesUntilAppointment(b) }))
     .filter((item) => item.minsLeft !== null && item.minsLeft >= -item.booking.duration && item.minsLeft <= 1440)
     .sort((a, b) => a.minsLeft - b.minsLeft);
