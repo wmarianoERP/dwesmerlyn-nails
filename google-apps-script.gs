@@ -31,6 +31,8 @@ const SALON_WHATSAPP = '18495029986';
 const SALON_WHATSAPP_DISPLAY = '(849) 502-9986';
 const SITE_URL = 'https://dwesmerlynnails.netlify.app';
 const SEND_EMAIL_NOTIFICATIONS = true;
+const DEPOSIT_FIXED_AMOUNT_RD = 500;
+const DEPOSIT_HOLD_HOURS = 2;
 
 const MAX_AUTH_ATTEMPTS = 5;
 const AUTH_LOCKOUT_SECONDS = 600; // 10 minutos
@@ -330,7 +332,7 @@ function sendBookingEmails(booking) {
         `• Clienta: ${booking.name}`,
         `• Teléfono: ${booking.phone}${clientWaLink ? ` (${clientWaLink})` : ''}`,
         `• Correo: ${booking.email || 'No indicado'}`,
-        `• Depósito 30%: ${booking.requiresDeposit ? (booking.depositPaid ? 'Sí (ya recibido)' : 'Sí (pendiente)') : 'No aplica'}`,
+        `• Abono para separar: ${booking.requiresDeposit ? (booking.depositPaid ? `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (ya recibido)` : `Sí — RD$${DEPOSIT_FIXED_AMOUNT_RD} (pendiente de comprobante, plazo ${DEPOSIT_HOLD_HOURS} h)`) : 'No aplica'}`,
         `• Notas: ${booking.notes || 'Ninguna'}`,
         '',
         `Gestionar en el Panel de Agenda: ${adminUrl}`
@@ -373,7 +375,9 @@ function sendBookingEmails(booking) {
         `• Servicio: ${booking.serviceName} (${booking.duration} min)`,
         `• Fecha: ${booking.date}${booking.isSunday ? ' (Cita especial de domingo — confirmar por WhatsApp)' : ''}`,
         `• Hora: ${booking.timeLabel}`,
-        booking.requiresDeposit ? '• Depósito requerido: 30% por tratarse de un servicio mayor a 1 hora.' : '',
+        booking.requiresDeposit
+          ? `• Abono requerido: RD$${DEPOSIT_FIXED_AMOUNT_RD} (descontable del total). Envía tu comprobante de transferencia por WhatsApp dentro de las próximas ${DEPOSIT_HOLD_HOURS} horas para garantizar tu horario.`
+          : '',
         '',
         'Políticas importantes:',
         '- Tolerancia de 15 minutos de cortesía.',

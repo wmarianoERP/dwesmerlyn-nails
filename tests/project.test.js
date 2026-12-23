@@ -371,6 +371,8 @@ test('google-apps-script.gs: reserva pública endurecida, zona horaria RD y prot
   assert.equal(sentEmails[1].to, 'ana@correo.com');
   assert.equal(sentEmails[1].replyTo, 'pbelkisbetania@gmail.com');
   assert.ok(sentEmails[1].body.includes('https://dwesmerlynnails.netlify.app/?cita=DW-A1B2'));
+  assert.ok(sentEmails[1].body.includes('RD$500'), 'Correo a clienta debe detallar monto de abono');
+  assert.ok(sentEmails[0].body.includes('RD$500'), 'Correo al salón debe detallar estado de abono');
 
   // doGet público no debe exponer PII
   const slotsRes = parseOut(ctx.doGet({ parameter: { date: mondayDate } }));
@@ -698,6 +700,49 @@ test('admin.js: KPI "Citas hoy" estable al cambiar de mes, alertas próximas y C
   assert.ok(csv.includes('"\'+cmd|"" /C calc""!A0"'), 'Formula injection y comillas escapadas en notas del CSV');
 });
 
+test('app.js y admin.js: cálculo de abonos (fijo/porcentaje) y detección de plazo vencido', () => {
+  const appCtx = loadAppContext();
+  // Modo por defecto: monto fijo RD$500 para servicios > 60 min
+  const depLong = vm.runInContext(`calculateDepositInfo({ duration: 150, priceRD: 0 })`, appCtx);
+  const depShort = vm.runInContext(`calculateDepositInfo({ duration: 45, priceRD: 0 })`, appCtx);
+  assert.equal(depLong.required, true);
+  assert.equal(depLong.amount, 500);
+  assert.equal(depLong.label, 'RD$500');
+  assert.equal(depShort.required, false);
+
+  // Modo porcentaje con priceRD y aplica a todos
+  const depPct = vm.runInContext(`
+    APP_CONFIG.deposit.mode = 'percentage';
+    APP_CONFIG.deposit.appliesTo = 'all';
+    calculateDepositInfo({ duration: 45, priceRD: 1500 });
+  `, appCtx);
+  assert.equal(depPct.required, true);
+  assert.equal(depPct.amount, 450);
+  assert.equal(depPct.label, 'RD$450 (30%)');
+
+  // Admin: detección de abono vencido (> 2 h sin pago)
+  const adminCtx = loadAdminContext();
+  const nowMs = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const threeHoursAgo = new Date(nowMs - 3 * 60 * 60 * 1000).toISOString();
+  const oneHourAgo = new Date(nowMs - 1 * 60 * 60 * 1000).toISOString();
+
+  assert.equal(
+    vm.runInContext(`isDepositOverdue({ requiresDeposit: true, depositPaid: false, status: 'confirmed', createdAt: '${threeHoursAgo}' }, ${nowMs})`, adminCtx),
+    true,
+    'Cita con >2h sin abono debe marcarse como vencida'
+  );
+  assert.equal(
+    vm.runInContext(`isDepositOverdue({ requiresDeposit: true, depositPaid: false, status: 'confirmed', createdAt: '${oneHourAgo}' }, ${nowMs})`, adminCtx),
+    false,
+    'Cita reciente (<2h) no está vencida'
+  );
+  assert.equal(
+    vm.runInContext(`isDepositOverdue({ requiresDeposit: true, depositPaid: true, status: 'confirmed', createdAt: '${threeHoursAgo}' }, ${nowMs})`, adminCtx),
+    false,
+    'Cita con abono pagado nunca está vencida'
+  );
+});
+
 test('Integridad del proyecto: HTML/DOM, assets, SW, JSON y cero residuos', () => {
   // JSON válidos
   JSON.parse(readProjectFile('manifest.webmanifest'));
@@ -739,6 +784,7 @@ test('Integridad del proyecto: HTML/DOM, assets, SW, JSON y cero residuos', () =
   assert.ok(adminHtml.includes('/config.js?v='), 'admin.html debe cargar config.js versionado');
   assert.ok(indexHtml.includes('id="testimonials-grid"'), 'index.html debe incluir sección de testimonios editoriales');
   assert.ok(indexHtml.includes('class="ticket-card"'), 'index.html debe incluir Tarjeta de Cita Digital en Paso 4');
+  assert.ok(indexHtml.includes('id="conf-deposit-box"'), 'index.html debe incluir caja de instrucciones de abono en Paso 4');
 
   // Cero residuos del dominio con typo o teléfono temporal
   const files = [

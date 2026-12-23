@@ -125,6 +125,40 @@ function statusLabel(status) {
   return 'Confirmada';
 }
 
+function getAdminDepositLabel(booking) {
+  const cfg = ADMIN_CONFIG.deposit || {};
+  const currency = cfg.currency || 'RD$';
+  const mode = cfg.mode || 'fixed';
+  const pct = Number(cfg.percentage || 30);
+  const fixedAmt = Number(cfg.fixedAmountRD || 500);
+
+  if (booking && Number(booking.depositAmount) > 0) {
+    return `${currency}${Math.round(Number(booking.depositAmount)).toLocaleString('en-US')}`;
+  }
+  if (mode === 'percentage' && booking) {
+    const svc = SERVICES.find((s) => s.id === booking.serviceId || s.name === booking.serviceName);
+    if (svc && Number(svc.priceRD) > 0) {
+      return `${currency}${Math.round(Number(svc.priceRD) * (pct / 100)).toLocaleString('en-US')}`;
+    }
+  }
+  if (fixedAmt > 0) {
+    return `${currency}${Math.round(fixedAmt).toLocaleString('en-US')}`;
+  }
+  return `${pct}%`;
+}
+
+function isDepositOverdue(booking, nowMs) {
+  if (!booking || !booking.requiresDeposit || booking.depositPaid || booking.status !== 'confirmed') {
+    return false;
+  }
+  if (!booking.createdAt) return false;
+  const createdMs = Date.parse(booking.createdAt);
+  if (!Number.isFinite(createdMs)) return false;
+  const holdHours = Number((ADMIN_CONFIG.deposit && ADMIN_CONFIG.deposit.holdHours) || 2);
+  const current = typeof nowMs === 'number' ? nowMs : Date.now();
+  return (current - createdMs) > holdHours * 60 * 60 * 1000;
+}
+
 /* ==========================================================================
    CAPA DE DATOS ADMIN (LOCAL / GOOGLE SHEETS / SUPABASE)
    ========================================================================== */
@@ -779,11 +813,20 @@ function createAppointmentCard(b, showDate) {
 
   const timeRange = `${formatTime12h(b.startMin)} – ${formatTime12h(b.startMin + b.duration)}`;
   const waPhone = normalizePhoneForWa(b.phone);
+  const depLabel = getAdminDepositLabel(b);
+  const overdue = isDepositOverdue(b);
+  const holdHours = Number((ADMIN_CONFIG.deposit && ADMIN_CONFIG.deposit.holdHours) || 2);
   const reminderMsg =
     `Hola ${b.name}, te recordamos tu cita en ${ADMIN_CONFIG.salonName} para el día ${formatLongDate(b.date)} a las ${formatTime12h(b.startMin)} (${b.serviceName}).` +
-    (b.requiresDeposit && !b.depositPaid ? ' Recuerda confirmar tu depósito del 30% para garantizar tu horario.' : '') +
+    (b.requiresDeposit && !b.depositPaid
+      ? ` Recuerda enviar el comprobante de tu abono de ${depLabel} para garantizar tu horario.`
+      : (b.requiresDeposit && b.depositPaid ? ` Tu abono de ${depLabel} ya está confirmado.` : '')) +
     ' Recuerda nuestra tolerancia de 15 minutos. ¡Te esperamos!';
   const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(reminderMsg)}`;
+
+  const receiptMsg =
+    `Hola ${b.name}, ¡confirmamos que recibimos tu abono de ${depLabel}! Tu cita en ${ADMIN_CONFIG.salonName} queda 100% asegurada para el ${formatLongDate(b.date)} a las ${formatTime12h(b.startMin)} (${b.serviceName}). ¡Te esperamos!`;
+  const waReceiptUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(receiptMsg)}`;
 
   card.innerHTML = `
     <div class="appt-card__header">
@@ -803,14 +846,16 @@ function createAppointmentCard(b, showDate) {
       </div>
       ${b.notes ? `<p class="appt-notes">Nota: ${escapeHtml(b.notes)}</p>` : ''}
       <div class="appt-badges">
-        ${b.requiresDeposit ? `<span class="badge-deposit">${b.depositPaid ? '✓ Depósito 30% recibido' : 'Pendiente depósito 30%'}</span>` : ''}
+        ${b.requiresDeposit ? `<span class="badge-deposit">${b.depositPaid ? `✓ Abono ${escapeHtml(depLabel)} recibido` : `Pendiente abono ${escapeHtml(depLabel)}`}</span>` : ''}
+        ${overdue ? `<span class="badge-overdue">Más de ${holdHours} h sin abono</span>` : ''}
         ${b.isSunday ? '<span class="summary-badge">Domingo especial</span>' : ''}
       </div>
     </div>
 
     <div class="appt-card__actions">
       ${waPhone ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Recordatorio WhatsApp</a>` : ''}
-      ${b.requiresDeposit && b.status !== 'cancelled' ? `<button type="button" class="btn btn-soft btn-sm" data-action="toggle-deposit">${b.depositPaid ? 'Quitar depósito' : 'Marcar depósito'}</button>` : ''}
+      ${waPhone && b.requiresDeposit && b.depositPaid && b.status === 'confirmed' ? `<a href="${waReceiptUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Avisar abono recibido</a>` : ''}
+      ${b.requiresDeposit && b.status !== 'cancelled' ? `<button type="button" class="btn btn-soft btn-sm" data-action="toggle-deposit">${b.depositPaid ? 'Quitar abono' : 'Marcar abono'}</button>` : ''}
       ${b.status === 'confirmed' ? '<button type="button" class="btn btn-secondary btn-sm" data-action="complete">Completar</button>' : ''}
       ${b.status !== 'cancelled' ? '<button type="button" class="btn btn-secondary btn-sm btn-danger-outline" data-action="cancel">Cancelar</button>' : '<button type="button" class="btn btn-soft btn-sm" data-action="restore">Reactivar</button>'}
     </div>

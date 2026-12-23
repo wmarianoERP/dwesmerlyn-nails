@@ -112,6 +112,72 @@ function generateBookingCode() {
   return `DW-${suffix}`;
 }
 
+function formatCurrencyRD(amount) {
+  const currency = (APP_CONFIG.deposit && APP_CONFIG.deposit.currency) || 'RD$';
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  return `${currency}${Math.round(num).toLocaleString('en-US')}`;
+}
+
+function calculateDepositInfo(service) {
+  const cfg = APP_CONFIG.deposit || {};
+  if (cfg.enabled === false || !service) {
+    return { required: false, amount: 0, label: '', holdHours: 2 };
+  }
+  const appliesTo = cfg.appliesTo || 'over_threshold';
+  const threshold = Number(APP_CONFIG.depositThresholdMinutes || 60);
+  const required = appliesTo === 'all' ? true : Number(service.duration || 0) > threshold;
+  const holdHours = Number(cfg.holdHours || 2);
+  if (!required) {
+    return { required: false, amount: 0, label: '', holdHours };
+  }
+
+  const mode = cfg.mode || 'fixed';
+  const pct = Number(cfg.percentage || 30);
+  const fixedAmt = Number(cfg.fixedAmountRD || 500);
+  const priceRD = Number(service.priceRD || 0);
+
+  if (mode === 'percentage' && priceRD > 0) {
+    const amount = Math.round(priceRD * (pct / 100));
+    return {
+      required: true,
+      amount,
+      label: `${formatCurrencyRD(amount)} (${pct}%)`,
+      shortBadge: `Abono ${formatCurrencyRD(amount)}`,
+      holdHours
+    };
+  }
+
+  if (fixedAmt > 0) {
+    const formatted = formatCurrencyRD(fixedAmt);
+    return {
+      required: true,
+      amount: fixedAmt,
+      label: formatted,
+      shortBadge: `Abono ${formatted}`,
+      holdHours
+    };
+  }
+
+  return {
+    required: true,
+    amount: 0,
+    label: `${pct}%`,
+    shortBadge: `Depósito ${pct}%`,
+    holdHours
+  };
+}
+
+function getConfiguredBankAccounts() {
+  const list = (APP_CONFIG.deposit && Array.isArray(APP_CONFIG.deposit.bankAccounts))
+    ? APP_CONFIG.deposit.bankAccounts
+    : [];
+  return list.filter((acc) => {
+    const num = String((acc && acc.accountNumber) || '').trim();
+    return num.length >= 4 && !/^CONFIGURAR/i.test(num);
+  });
+}
+
 /* ==========================================================================
    ANALÍTICA (GA4 & PLAUSIBLE)
    ========================================================================== */
@@ -359,6 +425,7 @@ const dom = {
   srAnnouncer: document.getElementById('sr-announcer'),
   servicesGrid: document.getElementById('services-grid'),
   depositAlertStep1: document.getElementById('deposit-alert-step1'),
+  depositAmountStep1: document.getElementById('deposit-amount-step1'),
   depositDurationText: document.getElementById('deposit-duration-text'),
   btnStep1Next: document.getElementById('btn-step1-next'),
 
@@ -381,6 +448,8 @@ const dom = {
   summaryStep3Main: document.getElementById('summary-step3-main'),
   summaryStep3Sub: document.getElementById('summary-step3-sub'),
   depositAlertStep3: document.getElementById('deposit-alert-step3'),
+  depositAmountStep3: document.getElementById('deposit-amount-step3'),
+  depositHoldStep3: document.getElementById('deposit-hold-step3'),
   bookingForm: document.getElementById('booking-form'),
   inputWebsite: document.getElementById('client-website'),
   inputName: document.getElementById('client-name'),
@@ -404,7 +473,14 @@ const dom = {
   confTime: document.getElementById('conf-time'),
   confClient: document.getElementById('conf-client'),
   confDepositRow: document.getElementById('conf-deposit-row'),
+  confDepositValue: document.getElementById('conf-deposit-value'),
   confSundayRow: document.getElementById('conf-sunday-row'),
+  confDepositBox: document.getElementById('conf-deposit-box'),
+  confDepositAmount: document.getElementById('conf-deposit-amount'),
+  confDepositHold: document.getElementById('conf-deposit-hold'),
+  confBankAccounts: document.getElementById('conf-bank-accounts'),
+  confPaymentLinkWrap: document.getElementById('conf-payment-link-wrap'),
+  btnPaymentLink: document.getElementById('btn-payment-link'),
   confSyncNote: document.getElementById('conf-sync-note'),
   btnWhatsappConfirm: document.getElementById('btn-whatsapp-confirm'),
   btnDownloadIcs: document.getElementById('btn-download-ics'),
@@ -426,6 +502,7 @@ const dom = {
   asideDate: document.getElementById('aside-date'),
   asideTime: document.getElementById('aside-time'),
   asideDepositRow: document.getElementById('aside-deposit-row'),
+  asideDepositValue: document.getElementById('aside-deposit-value'),
   btnMobileMenu: document.getElementById('btn-mobile-menu'),
   iconMenuOpen: document.getElementById('icon-menu-open'),
   iconMenuClose: document.getElementById('icon-menu-close'),
@@ -547,7 +624,7 @@ function renderServices() {
   dom.servicesGrid.innerHTML = '';
 
   list.forEach((service) => {
-    const requiresDeposit = service.duration > APP_CONFIG.depositThresholdMinutes;
+    const dep = calculateDepositInfo(service);
     const isSelected = state.selectedService && state.selectedService.id === service.id;
 
     const btn = document.createElement('button');
@@ -569,7 +646,7 @@ function renderServices() {
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
           ${formatDuration(service.duration)}
         </span>
-        ${requiresDeposit ? '<span class="badge-deposit">Depósito 30%</span>' : ''}
+        ${dep.required ? `<span class="badge-deposit">${escapeHtml(dep.shortBadge)}</span>` : ''}
       </span>
     `;
 
@@ -591,24 +668,29 @@ function selectService(service) {
     });
   }
 
-  const requiresDeposit = service.duration > APP_CONFIG.depositThresholdMinutes;
-  dom.depositAlertStep1.hidden = !requiresDeposit;
-  if (requiresDeposit) {
+  const dep = calculateDepositInfo(service);
+  dom.depositAlertStep1.hidden = !dep.required;
+  if (dep.required) {
     dom.depositDurationText.textContent = formatDuration(service.duration);
+    if (dom.depositAmountStep1) dom.depositAmountStep1.textContent = dep.label;
   }
 
   dom.btnStep1Next.disabled = false;
   renderServices();
   updateLiveSummary();
-  announce(`Servicio seleccionado: ${service.name}, duración ${service.duration} minutos.${requiresDeposit ? ' Requiere depósito del 30 por ciento.' : ''}`);
+  announce(`Servicio seleccionado: ${service.name}, duración ${service.duration} minutos.${dep.required ? ` Requiere abono de ${dep.label}.` : ''}`);
 }
 
 function updateLiveSummary() {
   if (!dom.asideService) return;
   if (state.selectedService) {
+    const dep = calculateDepositInfo(state.selectedService);
     dom.asideService.textContent = state.selectedService.name;
     dom.asideDuration.textContent = formatDuration(state.selectedService.duration);
-    dom.asideDepositRow.hidden = !(state.selectedService.duration > APP_CONFIG.depositThresholdMinutes);
+    dom.asideDepositRow.hidden = !dep.required;
+    if (dep.required && dom.asideDepositValue) {
+      dom.asideDepositValue.textContent = `${dep.label} (descontable)`;
+    }
   } else {
     dom.asideService.textContent = 'Por seleccionar';
     dom.asideDuration.textContent = '—';
@@ -638,7 +720,7 @@ function renderCatalog() {
   dom.catalogGrid.innerHTML = '';
 
   list.forEach((service) => {
-    const requiresDeposit = service.duration > APP_CONFIG.depositThresholdMinutes;
+    const dep = calculateDepositInfo(service);
     const isFeatured = Boolean(service.featured);
     const priceBadge = service.priceLabel
       ? `<span class="catalog-card__price">${escapeHtml(service.priceLabel)}</span>`
@@ -650,7 +732,7 @@ function renderCatalog() {
         <img src="${service.image}" alt="${escapeHtml(service.name)} en D\` Wesmerlyn Nails" width="880" height="660" loading="lazy">
         <div class="catalog-card__tags">
           ${isFeatured ? '<span class="catalog-card__signature-tag">Firma del estudio</span>' : ''}
-          ${requiresDeposit ? '<span class="catalog-card__deposit-tag">Depósito 30%</span>' : ''}
+          ${dep.required ? `<span class="catalog-card__deposit-tag">${escapeHtml(dep.shortBadge)}</span>` : ''}
         </div>
       </div>
       <div class="catalog-card__body">
@@ -905,8 +987,12 @@ function renderStep3Summary() {
   dom.summaryStep3Main.textContent = `${state.selectedService.name} (${formatDuration(state.selectedService.duration)})`;
   dom.summaryStep3Sub.textContent = `${formatLongSpanishDate(state.selectedDate)} • ${formatTime12h(state.selectedTimeMin)}${isSun ? ' (Cita especial de domingo)' : ''}`;
 
-  const requiresDeposit = state.selectedService.duration > APP_CONFIG.depositThresholdMinutes;
-  dom.depositAlertStep3.hidden = !requiresDeposit;
+  const dep = calculateDepositInfo(state.selectedService);
+  dom.depositAlertStep3.hidden = !dep.required;
+  if (dep.required) {
+    if (dom.depositAmountStep3) dom.depositAmountStep3.textContent = dep.label;
+    if (dom.depositHoldStep3) dom.depositHoldStep3.textContent = `${dep.holdHours} hora${dep.holdHours === 1 ? '' : 's'}`;
+  }
 }
 
 function normalizeDominicanPhone(raw) {
@@ -1013,7 +1099,7 @@ async function handleBookingSubmit(event) {
   setSubmitLoading(true);
 
   const isSun = isSundayDate(state.selectedDate);
-  const requiresDeposit = state.selectedService.duration > APP_CONFIG.depositThresholdMinutes;
+  const dep = calculateDepositInfo(state.selectedService);
   const booking = {
     code: generateBookingCode(),
     serviceId: state.selectedService.id,
@@ -1026,7 +1112,9 @@ async function handleBookingSubmit(event) {
     phone: normalizedPhone,
     email: dom.inputEmail.value.trim().toLowerCase(),
     notes: dom.inputNotes.value.trim(),
-    requiresDeposit,
+    requiresDeposit: dep.required,
+    depositAmount: dep.amount,
+    depositLabel: dep.label,
     isSunday: isSun,
     status: 'confirmed',
     createdAt: new Date().toISOString()
@@ -1107,10 +1195,39 @@ function renderConfirmation(booking, syncResult) {
   dom.confDate.textContent = readableDate;
   dom.confTime.textContent = booking.timeLabel;
   dom.confClient.textContent = `${booking.name} • ${booking.phone}`;
+  const depInfo = calculateDepositInfo({
+    duration: booking.duration,
+    priceRD: state.selectedService ? state.selectedService.priceRD : 0
+  });
+  const depositLabel = booking.depositLabel || depInfo.label || 'RD$500';
+
   dom.confDepositRow.hidden = !booking.requiresDeposit;
+  if (booking.requiresDeposit && dom.confDepositValue) {
+    dom.confDepositValue.textContent = `${depositLabel} (descontable del total)`;
+  }
   dom.confSundayRow.hidden = !booking.isSunday;
   if (dom.confChangeLink) {
     dom.confChangeLink.textContent = changeUrl;
+  }
+
+  // Renderizar caja de instrucciones de abono en Paso 4
+  if (dom.confDepositBox) {
+    dom.confDepositBox.hidden = !booking.requiresDeposit;
+    if (booking.requiresDeposit) {
+      if (dom.confDepositAmount) dom.confDepositAmount.textContent = depositLabel;
+      if (dom.confDepositHold) {
+        dom.confDepositHold.textContent = `${depInfo.holdHours} hora${depInfo.holdHours === 1 ? '' : 's'}`;
+      }
+      renderDepositBankAccounts();
+      const payUrl = APP_CONFIG.deposit && String(APP_CONFIG.deposit.paymentLinkUrl || '').trim();
+      if (dom.confPaymentLinkWrap && dom.btnPaymentLink) {
+        dom.confPaymentLinkWrap.hidden = !payUrl;
+        if (payUrl) {
+          dom.btnPaymentLink.href = payUrl;
+          dom.btnPaymentLink.textContent = (APP_CONFIG.deposit && APP_CONFIG.deposit.paymentLinkLabel) || 'Pagar abono con tarjeta';
+        }
+      }
+    }
   }
 
   if (syncResult.syncedRemote) {
@@ -1121,6 +1238,7 @@ function renderConfirmation(booking, syncResult) {
     dom.confSyncNote.textContent = 'Horario reservado. Envía el resumen por WhatsApp para finalizar tu atención.';
   }
 
+  const hasBankAccounts = getConfiguredBankAccounts().length > 0;
   const lines = [
     `¡Hola ${APP_CONFIG.salonName}! Acabo de agendar mi cita:`,
     '',
@@ -1133,12 +1251,57 @@ function renderConfirmation(booking, syncResult) {
     `• Correo: ${booking.email}`
   ];
   if (booking.notes) lines.push(`• Notas: ${booking.notes}`);
-  if (booking.requiresDeposit) lines.push('• Aviso: Entiendo que este servicio requiere depósito del 30%.');
+  if (booking.requiresDeposit) {
+    lines.push(
+      hasBankAccounts
+        ? `• Abono para separar cita: ${depositLabel} (envío mi comprobante de transferencia en las próximas ${depInfo.holdHours} horas).`
+        : `• Abono para separar cita: ${depositLabel} (por favor indícame los datos bancarios para enviar mi transferencia).`
+    );
+  }
   if (booking.isSunday) lines.push('• Solicitud especial de domingo (sujeta a confirmación).');
   lines.push(`• Enlace para cambios (12h antes): ${changeUrl}`);
   lines.push('', '¡Gracias! Quedo atenta a la confirmación.');
 
   dom.btnWhatsappConfirm.href = buildWhatsAppUrl(lines.join('\n'));
+}
+
+function renderDepositBankAccounts() {
+  if (!dom.confBankAccounts) return;
+  const accounts = getConfiguredBankAccounts();
+  if (!accounts.length) {
+    dom.confBankAccounts.innerHTML = `
+      <div class="bank-account-fallback">
+        Solicita nuestros datos de transferencia bancaria (Banreservas / Popular / BHD) al enviar tu confirmación por WhatsApp para realizar tu abono.
+      </div>
+    `;
+    return;
+  }
+
+  dom.confBankAccounts.innerHTML = '';
+  accounts.forEach((acc) => {
+    const item = document.createElement('div');
+    item.className = 'bank-account-card';
+    item.innerHTML = `
+      <div class="bank-account-card__info">
+        <span class="bank-account-card__bank">${escapeHtml(acc.bank)}${acc.accountType ? ` · ${escapeHtml(acc.accountType)}` : ''}</span>
+        <strong class="bank-account-card__num">${escapeHtml(acc.accountNumber)}</strong>
+        <span class="bank-account-card__holder">${escapeHtml(acc.holder || APP_CONFIG.salonName)}${acc.rncOrCedula ? ` · Doc: ${escapeHtml(acc.rncOrCedula)}` : ''}</span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" data-copy-account="${escapeHtml(acc.accountNumber)}">Copiar cuenta</button>
+    `;
+    const copyBtn = item.querySelector('[data-copy-account]');
+    copyBtn.addEventListener('click', async () => {
+      const value = copyBtn.dataset.copyAccount;
+      try {
+        await navigator.clipboard.writeText(value);
+        copyBtn.textContent = '¡Copiado!';
+        setTimeout(() => { copyBtn.textContent = 'Copiar cuenta'; }, 2200);
+      } catch (_) {
+        window.prompt('Copia el número de cuenta:', value);
+      }
+    });
+    dom.confBankAccounts.appendChild(item);
+  });
 }
 
 function downloadBookingIcs() {

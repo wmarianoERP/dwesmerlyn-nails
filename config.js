@@ -24,8 +24,34 @@
     sundayCloseHour: 16,
     slotIntervalMinutes: 30,
     bookingHorizonDays: 60,
-    depositThresholdMinutes: 60, // > 60 min requiere depósito del 30%
+    depositThresholdMinutes: 60, // > 60 min requiere abono para separar cita
     defaultLocalPin: '2026',     // Solo usado si provider === 'local'
+
+    // Configuración de abono para separar la cita (RD$)
+    // - mode: 'fixed' (monto fijo en RD$) o 'percentage' (% según priceRD del servicio)
+    // - appliesTo: 'over_threshold' (> 60 min) o 'all' (todos los servicios)
+    // - Completa bankAccounts[].accountNumber para mostrar botón "Copiar cuenta" en el Paso 4
+    // - Completa paymentLinkUrl si activas un Link de Pago con tarjeta (Azul / CardNET / PayPal)
+    deposit: {
+      enabled: true,
+      mode: 'fixed',
+      fixedAmountRD: 500,
+      percentage: 30,
+      appliesTo: 'over_threshold',
+      holdHours: 2,
+      currency: 'RD$',
+      paymentLinkUrl: '',
+      paymentLinkLabel: 'Pagar abono con tarjeta',
+      bankAccounts: [
+        {
+          bank: 'Banreservas',
+          accountType: 'Cuenta de Ahorros',
+          holder: 'Belkis Betania (D` Wesmerlyn Nails)',
+          accountNumber: '', // Ej: '960-123456-7' (al llenarlo aparece el botón Copiar cuenta)
+          rncOrCedula: ''    // Opcional para transferencias interbancarias LBTR
+        }
+      ]
+    },
 
     // Backend de citas para evitar horarios ocupados:
     // 'local'    -> Funciona de inmediato en el navegador (ideal para pruebas)

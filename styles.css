@@ -2310,6 +2310,126 @@ a {
   color: var(--accent);
 }
 
+/* Caja de instrucciones de Abono / Transferencia bancaria RD (Paso 4) */
+.deposit-pay-box {
+  text-align: left;
+  background: var(--surface-alt);
+  border: 1px solid var(--warning-border);
+  border-top: 2px solid var(--champagne);
+  padding: 1.2rem 1.25rem;
+  margin-bottom: 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.deposit-pay-box__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.deposit-pay-box__eyebrow {
+  margin: 0 0 0.2rem;
+}
+
+.deposit-pay-box__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 1.18rem;
+  color: var(--text);
+}
+
+.deposit-pay-box__timer {
+  padding: 0.24rem 0.6rem;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.deposit-pay-box__desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.bank-accounts-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.bank-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 0.95rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.bank-account-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.bank-account-card__bank {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.bank-account-card__num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+
+.bank-account-card__holder {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.bank-account-fallback {
+  padding: 0.85rem 0.95rem;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.deposit-pay-box__policy {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+}
+
+.badge-overdue {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .confirmation-details {
   text-align: left;
   border-top: 1px solid var(--border);

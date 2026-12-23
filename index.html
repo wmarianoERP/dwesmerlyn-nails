@@ -62,7 +62,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/styles.css?v=2.4.0">
+  <link rel="stylesheet" href="/styles.css?v=2.4.1">
 
   <!-- Local SEO Schema.org: BeautySalon -->
   <script type="application/ld+json">
@@ -551,7 +551,7 @@
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
                 <div>
-                  <strong>Depósito del 30% requerido:</strong> Este servicio tiene una duración superior a 1 hora (<span id="deposit-duration-text"></span>) y requiere un depósito del 30% para garantizar tu horario.
+                  <strong>Abono para separar cita (<span id="deposit-amount-step1">RD$500</span>):</strong> Este servicio (<span id="deposit-duration-text"></span>) requiere un abono descontable del total para garantizar tu espacio.
                 </div>
               </div>
 
@@ -680,7 +680,7 @@
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
                 <div>
-                  <strong>Recordatorio de depósito del 30%:</strong> Al confirmar por WhatsApp recibirás los datos para asegurar tu cita de más de 1 hora.
+                  <strong>Abono requerido (<span id="deposit-amount-step3">RD$500</span>):</strong> Al confirmar recibirás las instrucciones de transferencia bancaria. Envía tu comprobante por WhatsApp dentro de las próximas <span id="deposit-hold-step3">2 horas</span> para mantener bloqueado tu horario (se descuenta del total).
                 </div>
               </div>
 
@@ -796,14 +796,37 @@
                       <strong id="conf-client">—</strong>
                     </div>
                     <div class="detail-row" id="conf-deposit-row" hidden>
-                      <span>Depósito requerido</span>
-                      <strong class="text-accent">30% (servicio mayor a 1 hora)</strong>
+                      <span>Abono para separar</span>
+                      <strong id="conf-deposit-value" class="text-accent">RD$500 (descontable del total)</strong>
                     </div>
                     <div class="detail-row" id="conf-sunday-row" hidden>
                       <span>Modalidad</span>
                       <strong class="text-accent">Cita especial de domingo (confirmar por WhatsApp)</strong>
                     </div>
                   </div>
+                </div>
+
+                <!-- Instrucciones de Abono / Transferencia bancaria RD -->
+                <div id="conf-deposit-box" class="deposit-pay-box" aria-label="Instrucciones para realizar tu abono" hidden>
+                  <div class="deposit-pay-box__head">
+                    <div>
+                      <p class="eyebrow deposit-pay-box__eyebrow">Paso final para garantizar tu horario</p>
+                      <h4 class="deposit-pay-box__title">Realiza tu abono de <span id="conf-deposit-amount">RD$500</span></h4>
+                    </div>
+                    <span class="deposit-pay-box__timer">Plazo: <span id="conf-deposit-hold">2 horas</span></span>
+                  </div>
+                  <p class="deposit-pay-box__desc">
+                    El abono se descuenta del total de tu servicio. Realiza la transferencia y envía tu captura por WhatsApp usando el botón de abajo.
+                  </p>
+                  <div id="conf-bank-accounts" class="bank-accounts-list"></div>
+                  <div id="conf-payment-link-wrap" class="deposit-pay-box__card-btn" hidden>
+                    <a id="btn-payment-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-full">
+                      Pagar abono con tarjeta
+                    </a>
+                  </div>
+                  <p class="deposit-pay-box__policy">
+                    Política: si reprogramas con al menos 12 h de anticipación, tu abono se conserva para la nueva fecha. No reembolsable por inasistencia.
+                  </p>
                 </div>
 
                 <p id="conf-sync-note" class="sync-note" role="status"></p>
@@ -876,8 +899,8 @@
                   <dd id="aside-time">Por seleccionar</dd>
                 </div>
                 <div class="aside-row" id="aside-deposit-row" hidden>
-                  <dt>Depósito</dt>
-                  <dd class="text-accent">30% requerido (&gt; 1 h)</dd>
+                  <dt>Abono</dt>
+                  <dd id="aside-deposit-value" class="text-accent">RD$500 requerido</dd>
                 </div>
               </dl>
 
@@ -941,8 +964,8 @@
             <div class="policy-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="1"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             </div>
-            <h3>Depósito del 30%</h3>
-            <p>Los servicios con duración superior a 1 hora requieren un depósito del 30% para garantizar el espacio reservado.</p>
+            <h3>Abono para separar cita</h3>
+            <p>Los servicios con duración superior a 1 hora requieren un abono (descontable del total) dentro de las 2 horas posteriores a tu reserva para asegurar el horario.</p>
           </article>
         </div>
       </div>
@@ -1201,7 +1224,7 @@
     </div>
   </div>
 
-  <script src="/config.js?v=2.4.0" defer></script>
-  <script src="/app.js?v=2.4.0" defer></script>
+  <script src="/config.js?v=2.4.1" defer></script>
+  <script src="/app.js?v=2.4.1" defer></script>
 </body>
 </html>

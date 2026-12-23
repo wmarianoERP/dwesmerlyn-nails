@@ -9,7 +9,7 @@
    - Versionado de caché y limpieza automática de cachés antiguas
    ========================================================================== */
 
-const CACHE_VERSION = 'v2.4.0';
+const CACHE_VERSION = 'v2.4.1';
 const STATIC_CACHE = `wesmerlyn-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `wesmerlyn-runtime-${CACHE_VERSION}`;
 
